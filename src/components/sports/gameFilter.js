@@ -30,9 +30,8 @@ export function filterGames(games, query) {
   return games.filter((game) => matches([game.awayTeam, game.homeTeam], tokens))
 }
 
-// Teams from the league directory ({ leagueKey: [team] }) matching the
-// query, each tagged with its league. An exact abbreviation ("OU") comes
-// first; the rest keep league display order.
+// Directory teams matching the query, tagged with their league; an exact
+// abbreviation ("OU") ranks first
 export function filterTeams(directory, query) {
   const tokens = tokensOf(query)
   if (!directory || tokens.length === 0) return []

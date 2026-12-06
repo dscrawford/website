@@ -1,9 +1,7 @@
 import { useEffect, useReducer } from 'react'
 
-// Every league's teams ({ leagueKey: [team] }) for team search. Fetched the
-// first time a search needs it and shared for the rest of the visit: the
-// directory changes about once a year. A failed fetch is retried the next
-// time a search turns it on.
+// Every league's teams for search, fetched on first use and kept for the
+// visit; a failed fetch retries the next time it is enabled
 let entry = null
 
 export function resetTeamDirectory() {

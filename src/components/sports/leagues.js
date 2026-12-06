@@ -57,9 +57,8 @@ export function isValidSeason(value, now = new Date()) {
   return typeof value === 'string' && /^\d{4}$/.test(value) && seasonOptions(now).includes(value)
 }
 
-// The season (as team pages and ESPN number it) a day's games belong to:
-// football seasons spill into Jan/Feb, basketball seasons are named by the
-// year they end, baseball fits in a calendar year
+// ESPN's season for a day: football spills into Jan/Feb, basketball is
+// named by the year it ends, baseball is the calendar year
 const SEASON_ROLLOVER = Object.freeze({
   nfl: (y, m) => (m <= 2 ? y - 1 : y),
   ncaaf: (y, m) => (m <= 2 ? y - 1 : y),

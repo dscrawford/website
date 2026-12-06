@@ -6,9 +6,8 @@ export const TEAMS_PER_PAGE = 10
 
 const SHORT = Object.fromEntries(LEAGUES.map((l) => [l.key, l.short]))
 
-// Team search hits, a page at a time. `date` is the board's day, so a
-// team opens the season that day was part of; the live board opens the
-// current one. Give it a `key` per query so a new search starts at page 1.
+// Team search hits a page at a time; a past `date` links that day's season.
+// Key it by query so a new search starts at page 1.
 export default function TeamResults({ teams, query, loading, error, navigate, date }) {
   const [page, setPage] = useState(0)
   const pages = Math.max(1, Math.ceil(teams.length / TEAMS_PER_PAGE))
