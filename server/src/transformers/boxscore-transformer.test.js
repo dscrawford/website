@@ -84,9 +84,9 @@ describe('transformBoxScore', () => {
   })
 
   it('returns empty teams for pregame summaries without players', () => {
-    expect(transformBoxScore({ boxscore: { teams: [] } })).toEqual({ teams: [] })
-    expect(transformBoxScore({})).toEqual({ teams: [] })
-    expect(transformBoxScore(null)).toEqual({ teams: [] })
+    expect(transformBoxScore({ boxscore: { teams: [] } })).toEqual({ teams: [], live: null })
+    expect(transformBoxScore({})).toEqual({ teams: [], live: null })
+    expect(transformBoxScore(null)).toEqual({ teams: [], live: null })
   })
 
   it('caps hostile array sizes and string lengths', () => {
@@ -181,5 +181,40 @@ describe('transformBoxScore descriptions', () => {
     const descriptions = out.teams[0].groups[0].descriptions
     expect(descriptions.length).toBeLessThanOrEqual(16)
     expect(descriptions.every((d) => typeof d === 'string' && d.length <= 64)).toBe(true)
+  })
+
+  describe('live', () => {
+    const header = (overrides = {}) => ({
+      competitions: [{
+        status: { displayClock: '4:21', period: 3, type: { state: 'in', shortDetail: '4:21 - 3rd', completed: false } },
+        competitors: [
+          { homeAway: 'home', score: '72', team: { id: '10', abbreviation: 'HOU' } },
+          { homeAway: 'away', score: '51', team: { id: '21', abbreviation: 'PHX' } },
+        ],
+        ...overrides,
+      }],
+    })
+
+    it('carries the header score and clock', () => {
+      expect(transformBoxScore({ header: header() }).live).toEqual({
+        status: { state: 'in', period: 3, clock: '4:21', detail: '4:21 - 3rd', completed: false },
+        homeScore: 72,
+        awayScore: 51,
+      })
+    })
+
+    it('is null when the header has no usable matchup', () => {
+      expect(transformBoxScore({ header: {} }).live).toBeNull()
+      expect(transformBoxScore({ header: header({ competitors: [] }) }).live).toBeNull()
+      expect(transformBoxScore({ header: header({ competitors: 'x' }) }).live).toBeNull()
+    })
+
+    it('sanitizes hostile header values like the scoreboard does', () => {
+      const live = transformBoxScore({
+        header: header({ status: { displayClock: 'x'.repeat(500), type: { state: 'evil' } } }),
+      }).live
+      expect(live.status.state).toBe('pre')
+      expect(live.status.clock.length).toBeLessThanOrEqual(16)
+    })
   })
 })

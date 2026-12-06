@@ -29,8 +29,6 @@ export const ESPN_STANDINGS_URL = 'https://site.api.espn.com/apis/v2/sports'
 // which is what makes past weeks reachable at all
 export const ESPN_CORE_URL = 'https://sports.core.api.espn.com/v2/sports'
 
-export const POLL_INTERVAL_MS = 45_000
-export const POLL_STAGGER_MS = 2_000
 export const CACHE_TTL_SECONDS = 60
 // Season schedules change at most a few times a day
 export const SCHEDULE_CACHE_TTL_SECONDS = 300
@@ -52,6 +50,28 @@ export const MIN_SEASON = 2000
 // Calendar dates from the ?date= query: ISO day only
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 export const CACHE_KEY_PREFIX = 'scores'
+
+// Background refresher (refresher.js). Today's data is collected ahead of
+// visitors and served stale-while-revalidate, so a page load never waits
+// on ESPN. Cadence follows traffic: slow when nobody is browsing, faster
+// while someone is, fastest for a live game someone has open.
+export const IDLE_REFRESH_MS = 10 * 60_000
+export const ACTIVE_REFRESH_MS = 30_000
+export const LIVE_GAME_REFRESH_MS = 5_000
+// Any /api/scores request keeps the board on the active cadence this long
+export const ACTIVE_WINDOW_MS = 5 * 60_000
+// A game page polls every 5s while live and every 30s otherwise; it counts
+// as open until it misses a poll by this much
+export const WATCH_WINDOW_MS = 45_000
+// Each open game costs an ESPN call per cycle; past this many, the oldest
+// falls back to its lazy 30s cache
+export const MAX_WATCHED_GAMES = 12
+export const REFRESHER_TICK_MS = 5_000
+// Warmed entries outlive the idle cadence so a quiet stretch never empties
+// the cache; freshness is judged by fetchedAt, not by expiry
+export const RETAIN_TTL_SECONDS = 30 * 60
+// Lazily served box scores are refreshed in the background past this age
+export const BOX_FRESH_SECONDS = 30
 
 export const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379'
 export const PORT = Number.parseInt(process.env.PORT ?? '3001', 10) || 3001

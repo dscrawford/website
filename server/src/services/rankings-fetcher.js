@@ -1,10 +1,11 @@
-import { LEAGUES, DATE_CACHE_TTL_SECONDS, RANKINGS_CACHE_TTL_SECONDS, SEASON_CACHE_TTL_SECONDS } from '../config.js'
+import { LEAGUES, DATE_CACHE_TTL_SECONDS, RANKINGS_CACHE_TTL_SECONDS, SEASON_CACHE_TTL_SECONDS, RETAIN_TTL_SECONDS } from '../config.js'
 import { isValidDate, isPastDate } from './dates.js'
 import { fetchScoreboard, fetchSeason, fetchRankingsIndex, fetchRanking } from './espn-client.js'
 import { getTeamIndex } from './team-directory.js'
 import { gridFromCalendar, gridFromSeasonTypes, weekIndexAt } from './season-grid.js'
 import { transformRanking } from '../transformers/rankings-transformer.js'
 import { dedupe } from './inflight.js'
+import { swr, refresh } from './swr.js'
 import * as cache from './cache.js'
 
 const LEAGUE_BY_KEY = new Map(LEAGUES.map((l) => [l.key, l]))
@@ -111,16 +112,34 @@ async function fetchRankings(cfg, day) {
 // null for leagues without polls or when ESPN cannot be reached. Only a
 // complete answer is cached: one failed sub-request would otherwise pin a
 // half-empty page for hours.
+function produceRankings(cfg, day) {
+  return () =>
+    fetchRankings(cfg, day).catch((err) => {
+      console.error(`[rankings] ${cfg.label} ${day} failed:`, err.message)
+      return null
+    })
+}
+
+// Today's polls are kept warm by the refresher and served stale while
+// they re-fetch; any other day is a plain TTL entry
+function rankingsPolicy(day) {
+  if (isPastDate(day)) return { freshSeconds: DATE_CACHE_TTL_SECONDS }
+  if (day === todayISO()) return { freshSeconds: RANKINGS_CACHE_TTL_SECONDS, retainSeconds: RETAIN_TTL_SECONDS }
+  return { freshSeconds: RANKINGS_CACHE_TTL_SECONDS }
+}
+
 export async function getRankings(leagueKey, date) {
   const cfg = LEAGUE_BY_KEY.get(leagueKey)
   if (!cfg?.polls) return null
   if (date !== undefined && !isValidDate(date)) return null
   const day = date ?? todayISO()
-  const ttl = isPastDate(day) ? DATE_CACHE_TTL_SECONDS : RANKINGS_CACHE_TTL_SECONDS
-  return cached(`rank:${leagueKey}@${day}`, ttl, () =>
-    fetchRankings(cfg, day).catch((err) => {
-      console.error(`[rankings] ${cfg.label} ${day} failed:`, err.message)
-      return null
-    })
-  )
+  return swr(`rank:${leagueKey}@${day}`, rankingsPolicy(day), produceRankings(cfg, day))
+}
+
+// Re-fetch today's polls regardless of the cache (refresher.js)
+export function refreshRankings(leagueKey) {
+  const cfg = LEAGUE_BY_KEY.get(leagueKey)
+  if (!cfg?.polls) return Promise.resolve(null)
+  const day = todayISO()
+  return refresh(`rank:${leagueKey}@${day}`, RETAIN_TTL_SECONDS, produceRankings(cfg, day))
 }

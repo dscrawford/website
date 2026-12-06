@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 // Live box score for the game page: fetches when the league resolves, then
-// polls while mounted. Laziness holds because this only runs while someone
-// is actually viewing a game page; the server's TTL cache absorbs the rest.
-export default function useBoxScore(leagueKey, gameId, { intervalMs = 30_000 } = {}) {
+// polls while mounted, faster while the game is in progress. The server's
+// refresher follows an open live game at the same 5s, so each poll brings
+// new data; this only runs while someone is actually viewing a game page.
+export default function useBoxScore(leagueKey, gameId, { intervalMs = 30_000, liveIntervalMs = 5_000 } = {}) {
   const [boxScore, setBoxScore] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -34,12 +35,16 @@ export default function useBoxScore(leagueKey, gameId, { intervalMs = 30_000 } =
   useEffect(() => {
     if (!leagueKey || !gameId) return undefined
     load()
-    const timer = setInterval(load, intervalMs)
-    return () => {
-      clearInterval(timer)
-      abortRef.current?.abort()
-    }
-  }, [load, intervalMs, leagueKey, gameId])
+    return () => abortRef.current?.abort()
+  }, [load, leagueKey, gameId])
+
+  const live = boxScore?.live?.status?.state === 'in'
+  const pollMs = live ? liveIntervalMs : intervalMs
+  useEffect(() => {
+    if (!leagueKey || !gameId) return undefined
+    const timer = setInterval(load, pollMs)
+    return () => clearInterval(timer)
+  }, [load, pollMs, leagueKey, gameId])
 
   const retry = useCallback(() => {
     setLoading(true)

@@ -125,4 +125,68 @@ describe('useSportsData', () => {
     await act(async () => {})
     expect(fetch).toHaveBeenLastCalledWith('/api/scores?date=2026-09-05', expect.anything())
   })
+
+  describe('catching up after an idle stretch', () => {
+    const board = (ageMs) => jsonResponse({
+      success: true,
+      data: { leagues: { nfl: { games: [], fetchedAt: new Date(Date.now() - ageMs).toISOString() } } },
+    })
+
+    it('re-fetches once, past the browser cache, when the server answered with an old copy', async () => {
+      vi.useFakeTimers()
+      fetch.mockResolvedValueOnce(board(5 * 60_000)).mockResolvedValue(board(1000))
+      renderHook(() => useSportsData())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(fetch).toHaveBeenLastCalledWith('/api/scores', expect.objectContaining({ cache: 'no-cache' }))
+    })
+
+    it('catches up at most once even if the server stays stale', async () => {
+      vi.useFakeTimers()
+      fetch.mockResolvedValue(board(5 * 60_000))
+      renderHook(() => useSportsData())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not catch up on a fresh board or a dated one', async () => {
+      vi.useFakeTimers()
+      fetch.mockResolvedValue(board(1000))
+      const { unmount } = renderHook(() => useSportsData())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+      unmount()
+      fetch.mockClear()
+      fetch.mockResolvedValue(board(5 * 60_000))
+      renderHook(() => useSportsData('2026-09-05'))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('cancels a pending catch-up on unmount', async () => {
+      vi.useFakeTimers()
+      fetch.mockResolvedValue(board(5 * 60_000))
+      const { unmount } = renderHook(() => useSportsData())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      unmount()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+  })
 })
