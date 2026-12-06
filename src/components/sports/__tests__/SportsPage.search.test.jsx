@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 
 const LEAGUES = {
   nfl: { league: 'nfl', label: 'NFL', games: [] },
@@ -41,6 +41,24 @@ vi.mock('../../../hooks/useSportsData.js', () => ({
   }),
 }))
 
+const teamDirectory = vi.hoisted(() => ({ calls: [] }))
+vi.mock('../../../hooks/useTeamDirectory.js', () => ({
+  default: (enabled) => {
+    teamDirectory.calls.push(enabled)
+    return {
+      directory: {
+        ncaaf: [
+          { id: '201', name: 'Oklahoma Sooners', abbreviation: 'OU', logo: null },
+          { id: '197', name: 'Oklahoma State Cowboys', abbreviation: 'OKST', logo: null },
+        ],
+        nfl: [{ id: '6', name: 'Dallas Cowboys', abbreviation: 'DAL', logo: null }],
+      },
+      loading: false,
+      error: false,
+    }
+  },
+}))
+
 import SportsPage from '../SportsPage.jsx'
 
 describe('SportsPage search', () => {
@@ -50,7 +68,7 @@ describe('SportsPage search', () => {
     render(<SportsPage navigate={vi.fn()} />)
     expect(screen.getByText('OU')).toBeTruthy()
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'oklahoma' } })
-    expect(screen.getByText('OU')).toBeTruthy()
+    expect(document.querySelector('#ncaaf').textContent).toContain('OU')
     expect(screen.queryByText('NCSU')).toBeNull()
   })
 
@@ -85,5 +103,24 @@ describe('SportsPage search', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(box.value).toBe('')
     expect(screen.getByText('OU')).toBeTruthy()
+  })
+
+  it('lists matching teams after the games only while searching', () => {
+    render(<SportsPage navigate={vi.fn()} />)
+    expect(screen.queryByRole('heading', { name: 'TEAMS' })).toBeNull()
+    expect(teamDirectory.calls.at(-1)).toBe(false)
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'cowboys' } })
+    expect(teamDirectory.calls.at(-1)).toBe(true)
+    const section = screen.getByRole('region', { name: 'TEAMS' })
+    expect(within(section).getByRole('link', { name: 'Dallas Cowboys' })).toBeTruthy()
+    expect(within(section).getByRole('link', { name: 'Oklahoma State Cowboys' })).toBeTruthy()
+    expect(within(section).queryByRole('link', { name: 'Oklahoma Sooners' })).toBeNull()
+    expect(screen.getByText(/no games match/i)).toBeTruthy()
+    const games = screen.getByText(/no games match/i)
+    expect(games.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
+    expect(screen.queryByRole('region', { name: 'TEAMS' })).toBeNull()
   })
 })
