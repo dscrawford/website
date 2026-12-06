@@ -28,8 +28,8 @@ import { transformSchedule } from '../transformers/schedule-transformer.js'
 import { transformScoreboard } from '../transformers/game-transformer.js'
 import { transformBoxScore } from '../transformers/boxscore-transformer.js'
 import { getStandings } from './standings-fetcher.js'
-import { getLeague, getAll, getBoxScore, getTeamSchedule } from './lazy-fetcher.js'
-import { LEAGUES, DATE_CACHE_TTL_SECONDS } from '../config.js'
+import { getLeague, getAll, getBoxScore, getTeamSchedule, refreshLeague, refreshBoxScore } from './lazy-fetcher.js'
+import { LEAGUES, DATE_CACHE_TTL_SECONDS, RETAIN_TTL_SECONDS, CACHE_TTL_SECONDS, BOX_FRESH_SECONDS } from '../config.js'
 
 describe('lazy-fetcher', () => {
   beforeEach(() => {
@@ -37,7 +37,7 @@ describe('lazy-fetcher', () => {
   })
 
   it('serves from cache without touching ESPN when fresh', async () => {
-    const cached = { league: 'nfl', label: 'NFL', games: [], fetchedAt: 'x' }
+    const cached = { league: 'nfl', label: 'NFL', games: [], fetchedAt: new Date().toISOString() }
     cache.get.mockResolvedValue(cached)
     const result = await getLeague('nfl')
     expect(result).toBe(cached)
@@ -58,7 +58,7 @@ describe('lazy-fetcher', () => {
       label: 'NBA',
       games: [{ id: 'g1' }],
       fetchedAt: expect.any(String),
-    }))
+    }), RETAIN_TTL_SECONDS)
     expect(result.games).toEqual([{ id: 'g1' }])
   })
 
@@ -81,7 +81,7 @@ describe('lazy-fetcher', () => {
         [1, 2],
         [null, 1],
       ])
-      expect(cache.set).toHaveBeenCalledWith('nfl', expect.objectContaining({ games: result.games }))
+      expect(cache.set).toHaveBeenCalledWith('nfl', expect.objectContaining({ games: result.games }), RETAIN_TTL_SECONDS)
     })
 
     it('leaves college boards and past days to their own ranks, and copes without standings', async () => {
@@ -203,7 +203,7 @@ describe('lazy-fetcher — box scores', () => {
   })
 
   it('serves a cached box score without touching ESPN', async () => {
-    const cached = { gameId: '401', teams: [] }
+    const cached = { gameId: '401', teams: [], fetchedAt: new Date().toISOString() }
     cache.get.mockResolvedValue(cached)
     const result = await getBoxScore('mlb', '401')
     expect(result).toBe(cached)
@@ -223,7 +223,7 @@ describe('lazy-fetcher — box scores', () => {
       gameId: '401816711',
       teams: [{ name: 'Reds' }],
       fetchedAt: expect.any(String),
-    }))
+    }), RETAIN_TTL_SECONDS)
     expect(result.teams).toEqual([{ name: 'Reds' }])
   })
 
@@ -358,5 +358,76 @@ describe('getTeamSchedule', () => {
     transformSchedule.mockReturnValue({ teamId: '5', games: [] })
     cache.set.mockRejectedValue(new Error('redis down'))
     expect(await getTeamSchedule('mlb', '5')).toBeNull()
+  })
+})
+
+describe('lazy-fetcher — stale-while-revalidate', () => {
+  const agedBy = (seconds) => new Date(Date.now() - seconds * 1000).toISOString()
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it("serves a stale copy of today's board at once and refreshes it behind the response", async () => {
+    const stale = { league: 'nba', games: [], fetchedAt: agedBy(CACHE_TTL_SECONDS + 1) }
+    cache.get.mockResolvedValue(stale)
+    let release
+    fetchScoreboard.mockReturnValue(new Promise((r) => { release = r }))
+    transformScoreboard.mockReturnValue([{ id: 'fresh' }])
+
+    // Resolves while ESPN is still pending: nobody waits on the upstream
+    expect(await getLeague('nba')).toBe(stale)
+    expect(fetchScoreboard).toHaveBeenCalledTimes(1)
+    release({ events: [] })
+    await vi.waitFor(() =>
+      expect(cache.set).toHaveBeenCalledWith('nba', expect.objectContaining({ games: [{ id: 'fresh' }] }), RETAIN_TTL_SECONDS)
+    )
+  })
+
+  it("keeps the last good copy when the background refresh fails", async () => {
+    cache.get.mockResolvedValue({ league: 'nba', games: [], fetchedAt: agedBy(CACHE_TTL_SECONDS + 1) })
+    fetchScoreboard.mockRejectedValue(new Error('boom'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await getLeague('nba')
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled())
+    expect(cache.set).not.toHaveBeenCalled()
+  })
+
+  it('treats a dated board as a plain TTL entry with no background refresh', async () => {
+    cache.get.mockResolvedValue({ league: 'nba', games: [], fetchedAt: agedBy(CACHE_TTL_SECONDS + 1) })
+    const future = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+    await getLeague('nba', future)
+    expect(fetchScoreboard).not.toHaveBeenCalled()
+  })
+
+  it("refreshLeague re-fetches today's board past a fresh cache entry", async () => {
+    cache.get.mockResolvedValue({ league: 'nba', fetchedAt: new Date().toISOString() })
+    fetchScoreboard.mockResolvedValue({ events: [] })
+    transformScoreboard.mockReturnValue([])
+    const out = await refreshLeague('nba')
+    expect(out).toMatchObject({ league: 'nba', games: [] })
+    expect(cache.get).not.toHaveBeenCalled()
+    expect(cache.set).toHaveBeenCalledWith('nba', out, RETAIN_TTL_SECONDS)
+    expect(await refreshLeague('cricket')).toBeNull()
+  })
+
+  it('refreshes a stale box score in the background', async () => {
+    const stale = { gameId: '401', teams: [], fetchedAt: agedBy(BOX_FRESH_SECONDS + 1) }
+    cache.get.mockResolvedValue(stale)
+    fetchSummary.mockResolvedValue({})
+    transformBoxScore.mockReturnValue({ teams: [], live: null })
+    expect(await getBoxScore('mlb', '401')).toBe(stale)
+    await vi.waitFor(() => expect(cache.set).toHaveBeenCalledWith('box:mlb:401', expect.any(Object), RETAIN_TTL_SECONDS))
+  })
+
+  it('refreshBoxScore fetches now and passes the live block through', async () => {
+    fetchSummary.mockResolvedValue({})
+    const live = { status: { state: 'in' }, homeScore: 3, awayScore: 1 }
+    transformBoxScore.mockReturnValue({ teams: [], live })
+    const out = await refreshBoxScore('mlb', '401')
+    expect(out).toMatchObject({ gameId: '401', live })
+    expect(cache.get).not.toHaveBeenCalled()
+    expect(await refreshBoxScore('mlb', 'nope')).toBeNull()
+    expect(await refreshBoxScore('cricket', '401')).toBeNull()
   })
 })

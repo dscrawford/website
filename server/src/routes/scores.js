@@ -2,6 +2,7 @@ import * as lazyFetcher from '../services/lazy-fetcher.js'
 import { getRankings } from '../services/rankings-fetcher.js'
 import { getStandings } from '../services/standings-fetcher.js'
 import { getTeamDirectory } from '../services/team-directory.js'
+import * as activity from '../services/activity.js'
 import { isValidDate, isPastDate, isValidSeason, isPastSeason } from '../services/dates.js'
 import { LEAGUES, GAME_ID_PATTERN, HASH_ID_PATTERN, TEAM_ID_PATTERN, DATE_CACHE_TTL_SECONDS } from '../config.js'
 
@@ -31,6 +32,11 @@ function dateCacheHeader(date) {
 }
 
 export default async function scoresRoutes(fastify) {
+  // Any sports request puts the background refresher on its active cadence
+  fastify.addHook('onRequest', async (request) => {
+    if (request.url.startsWith('/api/scores')) activity.touch()
+  })
+
   // Short-lived pre-serialized snapshot: bursts of requests reuse one
   // payload instead of re-running the lazy fetch pipeline + stringify
   let snapshot = { body: null, at: 0 }
@@ -140,7 +146,11 @@ export default async function scoresRoutes(fastify) {
         error: null,
       }
     }
-    reply.header('Cache-Control', 'public, max-age=30')
+    // Someone has this game open: the refresher keeps it current, every 5s
+    // while live, so the browser must not hold it across the page's 5s poll
+    activity.watchGame(league, gameId)
+    const live = data.live?.status?.state === 'in'
+    reply.header('Cache-Control', `public, max-age=${live ? 2 : 30}`)
     return { success: true, data, error: null }
   })
 

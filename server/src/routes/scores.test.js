@@ -15,6 +15,7 @@ import * as lazyFetcher from '../services/lazy-fetcher.js'
 import { getRankings } from '../services/rankings-fetcher.js'
 import { getStandings } from '../services/standings-fetcher.js'
 import { getTeamDirectory } from '../services/team-directory.js'
+import * as activity from '../services/activity.js'
 import scoresRoutes from './scores.js'
 
 async function buildApp() {
@@ -393,5 +394,48 @@ describe('GET /api/scores/teams', () => {
     const res = await app.inject({ method: 'GET', url: '/api/scores/teams' })
     expect(res.headers['cache-control']).toBe('no-store')
     expect(res.json().data.leagues.nba).toBeNull()
+  })
+})
+
+describe('activity tracking for the refresher', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    activity.reset()
+  })
+
+  it('marks the site active on any scores request, even a rejected one', async () => {
+    const app = await buildApp()
+    expect(activity.isActive()).toBe(false)
+    await app.inject({ method: 'GET', url: '/api/scores/cricket' })
+    expect(activity.isActive()).toBe(true)
+  })
+
+  it('ignores requests outside /api/scores', async () => {
+    const app = await buildApp()
+    await app.inject({ method: 'GET', url: '/elsewhere' })
+    expect(activity.isActive()).toBe(false)
+  })
+
+  it('watches a game ESPN answered for, with a short browser cache while it is live', async () => {
+    lazyFetcher.getBoxScore.mockResolvedValue({ gameId: '401', teams: [], live: { status: { state: 'in' } } })
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/scores/nba/games/401' })
+    expect(res.headers['cache-control']).toBe('public, max-age=2')
+    expect(activity.watchedGames()).toEqual([{ league: 'nba', gameId: '401' }])
+  })
+
+  it('keeps the 30s browser cache for a game that is not live', async () => {
+    lazyFetcher.getBoxScore.mockResolvedValue({ gameId: '401', teams: [], live: { status: { state: 'post' } } })
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/scores/nba/games/401' })
+    expect(res.headers['cache-control']).toBe('public, max-age=30')
+  })
+
+  it('does not watch ids ESPN had nothing for', async () => {
+    lazyFetcher.getBoxScore.mockResolvedValue(null)
+    const app = await buildApp()
+    await app.inject({ method: 'GET', url: '/api/scores/nba/games/999999' })
+    await app.inject({ method: 'GET', url: '/api/scores/nba/games/h1a2b3c4d' })
+    expect(activity.watchedGames()).toEqual([])
   })
 })

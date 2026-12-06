@@ -1,6 +1,7 @@
 // ESPN summary payloads are untrusted upstream: this is the trust boundary
 // before box scores reach the cache and every visitor's browser
 import { str } from './sanitize.js'
+import { transformEvent } from './game-transformer.js'
 
 const MAX_TEAMS = 2
 const MAX_GROUPS = 6
@@ -58,10 +59,31 @@ function transformTeam(teamEntry) {
   })
 }
 
-export function transformBoxScore(raw) {
-  const players = raw?.boxscore?.players
-  if (!Array.isArray(players)) return Object.freeze({ teams: [] })
+// The score and clock from the summary header, so a game page can tick
+// faster than the whole scoreboard; sanitized by the scoreboard's own rules
+function transformLive(header) {
+  const competition = header?.competitions?.[0]
+  if (!competition) return null
+  let game = null
+  try {
+    game = transformEvent({ status: competition.status, competitions: [competition] })
+  } catch {
+    return null
+  }
+  if (!game) return null
   return Object.freeze({
+    status: game.status,
+    homeScore: game.homeTeam.score,
+    awayScore: game.awayTeam.score,
+  })
+}
+
+export function transformBoxScore(raw) {
+  const live = transformLive(raw?.header)
+  const players = raw?.boxscore?.players
+  if (!Array.isArray(players)) return Object.freeze({ teams: [], live })
+  return Object.freeze({
+    live,
     teams: Object.freeze(
       players.slice(0, MAX_TEAMS).map(transformTeam).filter(Boolean)
     ),

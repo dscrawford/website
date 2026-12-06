@@ -88,6 +88,17 @@ describe('GameBoxScorePage', () => {
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/scores/mlb/games/401', expect.anything())
   })
 
+  it("ticks the header with the box score's live score and clock", async () => {
+    const live = { status: { state: 'in', period: 6, clock: '0:00', detail: 'Bot 6th', completed: false }, homeScore: 7, awayScore: 4 }
+    mockEndpoints({ box: { ...BOX, live } })
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="401" />)
+    await waitFor(() => expect(screen.getByText('Bot 6th')).toBeTruthy())
+    const header = document.querySelector('.game-page-header')
+    expect(header.textContent).toContain('7')
+    expect(header.textContent).toContain('4')
+    expect(header.textContent).not.toContain('Top 5th')
+  })
+
   it('shows not-found when no league contains the game', async () => {
     mockEndpoints({ leagues: { mlb: { league: 'mlb', label: 'MLB', games: [] } } })
     render(<GameBoxScorePage navigate={vi.fn()} gameId="999" />)

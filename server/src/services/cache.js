@@ -76,6 +76,9 @@ function memorySweep() {
 
 export async function set(league, data, ttl = CACHE_TTL_SECONDS) {
   if (memory) {
+    // Re-inserting moves the key to the newest end, so the refresher's
+    // hot keys are never the ones evicted for being oldest
+    memory.delete(cacheKey(league))
     memorySweep()
     memory.set(cacheKey(league), {
       json: JSON.stringify(data),

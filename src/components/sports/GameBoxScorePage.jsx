@@ -4,6 +4,7 @@ import StatusBadge from './StatusBadge.jsx'
 import BoxScore from './BoxScore.jsx'
 import SchedulePanel from './SchedulePanel.jsx'
 import { formatMatchup, formatVenue } from './gameVenue.js'
+import { withLiveScore } from './liveScore.js'
 import useSportsData from '../../hooks/useSportsData.js'
 import useBoxScore from '../../hooks/useBoxScore.js'
 import { isValidDay, teamPath } from './leagues.js'
@@ -15,7 +16,7 @@ function findGame(leagues, gameId) {
   if (!leagues) return {}
   for (const [key, data] of Object.entries(leagues)) {
     const game = data?.games?.find((g) => g.id === gameId)
-    if (game) return { leagueKey: key, label: data.label, sport: data.sport, game }
+    if (game) return { leagueKey: key, label: data.label, sport: data.sport, game, boardAt: data.fetchedAt }
   }
   return {}
 }
@@ -26,8 +27,9 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
   const dateParam = new URLSearchParams(search).get('date')
   const date = dateParam && isValidDay(dateParam) ? dateParam : undefined
   const { leagues, loading: scoresLoading } = useSportsData(date)
-  const { leagueKey, label, sport, game } = findGame(leagues, gameId)
+  const { leagueKey, label, sport, game: boardGame, boardAt } = findGame(leagues, gameId)
   const { boxScore, loading, error, retry } = useBoxScore(leagueKey, gameId)
+  const game = withLiveScore(boardGame, boardAt, boxScore)
 
   const notFound = !scoresLoading && leagues && !game
   const backHref = date ? `/sports?date=${date}` : '/sports'

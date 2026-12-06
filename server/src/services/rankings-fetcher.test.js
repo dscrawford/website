@@ -11,8 +11,8 @@ vi.mock('./espn-client.js', () => ({
 
 import * as cache from './cache.js'
 import { fetchScoreboard, fetchSeason, fetchTeams, fetchRankingsIndex, fetchRanking } from './espn-client.js'
-import { getRankings } from './rankings-fetcher.js'
-import { DATE_CACHE_TTL_SECONDS, RANKINGS_CACHE_TTL_SECONDS } from '../config.js'
+import { getRankings, refreshRankings } from './rankings-fetcher.js'
+import { DATE_CACHE_TTL_SECONDS, RANKINGS_CACHE_TTL_SECONDS, RETAIN_TTL_SECONDS } from '../config.js'
 
 const CALENDAR = {
   leagues: [
@@ -137,7 +137,7 @@ describe('getRankings', () => {
     const out = await getRankings('cbb')
     expect(fetchSeason).toHaveBeenCalledWith('basketball', 'mens-college-basketball', 2026)
     expect(out).toMatchObject({ league: 'cbb', date: today, season: { year: 2026, label: '2025-26' }, polls: [] })
-    expect(cache.set).toHaveBeenCalledWith(`rank:cbb@${today}`, out, RANKINGS_CACHE_TTL_SECONDS)
+    expect(cache.set).toHaveBeenCalledWith(`rank:cbb@${today}`, out, RETAIN_TTL_SECONDS)
   })
 
   it('returns null, caching nothing, when the season cannot be resolved', async () => {
@@ -151,5 +151,42 @@ describe('getRankings', () => {
     const [a, b] = await Promise.all([getRankings('ncaaf', '2025-11-23'), getRankings('ncaaf', '2025-11-23')])
     expect(a).toBe(b)
     expect(fetchScoreboard).toHaveBeenCalledTimes(1)
+  })
+
+  describe('kept warm for today', () => {
+    const today = () => new Date().toISOString().slice(0, 10)
+    const basketball = () => {
+      fetchScoreboard.mockResolvedValue({ leagues: [{ season: { year: 2026, displayName: '2025-26' }, calendar: ['2025-11-03T08:00Z'] }] })
+      fetchSeason.mockResolvedValue({ year: 2026, displayName: '2025-26', types: { items: [{ type: 2, startDate: '2025-11-03T08:00Z', endDate: '2026-03-17T06:59Z' }] } })
+      fetchRankingsIndex.mockResolvedValue({ items: [] })
+    }
+
+    it("serves a stale copy of today's polls at once and re-fetches behind it", async () => {
+      basketball()
+      const stale = { league: 'cbb', polls: [], fetchedAt: new Date(Date.now() - (RANKINGS_CACHE_TTL_SECONDS + 1) * 1000).toISOString() }
+      cache.get.mockImplementation(async (key) => (key.startsWith('rank:') ? stale : null))
+      expect(await getRankings('cbb')).toBe(stale)
+      await vi.waitFor(() => expect(cache.set).toHaveBeenCalledWith(`rank:cbb@${today()}`, expect.objectContaining({ league: 'cbb' }), RETAIN_TTL_SECONDS))
+    })
+
+    it('holds a future day for the plain live TTL', async () => {
+      basketball()
+      const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+      await getRankings('cbb', future)
+      expect(cache.set).toHaveBeenCalledWith(`rank:cbb@${future}`, expect.anything(), RANKINGS_CACHE_TTL_SECONDS)
+    })
+
+    it("refreshRankings re-fetches today's polls past a fresh cache entry", async () => {
+      basketball()
+      cache.get.mockImplementation(async (key) => (key.startsWith('rank:') ? { polls: [], fetchedAt: new Date().toISOString() } : null))
+      const out = await refreshRankings('cbb')
+      expect(out).toMatchObject({ league: 'cbb', date: today() })
+      expect(cache.set).toHaveBeenCalledWith(`rank:cbb@${today()}`, out, RETAIN_TTL_SECONDS)
+    })
+
+    it('refreshRankings is a no-op for leagues without polls', async () => {
+      expect(await refreshRankings('nfl')).toBeNull()
+      expect(fetchScoreboard).not.toHaveBeenCalled()
+    })
   })
 })

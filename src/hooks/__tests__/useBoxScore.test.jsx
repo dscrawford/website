@@ -88,4 +88,32 @@ describe('useBoxScore — live page mode', () => {
     const { result } = renderHook(() => useBoxScore('nfl', '9'))
     await waitFor(() => expect(result.current.error).toBe(true))
   })
+
+  it('polls every 5s while the game is live, back to the slow cadence once it is over', async () => {
+    vi.useFakeTimers()
+    const withState = (state) => okResponse({ ...BOX, live: { status: { state }, homeScore: 1, awayScore: 0 } })
+    globalThis.fetch.mockResolvedValue(withState('in'))
+    renderHook(() => useBoxScore('mlb', '401'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+    globalThis.fetch.mockResolvedValue(withState('post'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25000)
+    })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(globalThis.fetch).toHaveBeenCalledTimes(4)
+  })
 })

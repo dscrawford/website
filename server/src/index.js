@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit'
 import { PORT, HOST, ALLOWED_ORIGINS } from './config.js'
 import * as cache from './services/cache.js'
 import scoresRoutes from './routes/scores.js'
+import * as refresher from './services/refresher.js'
 
 const fastify = Fastify({ logger: { level: 'warn' } })
 
@@ -27,6 +28,7 @@ async function start() {
   try {
     await fastify.listen({ port: PORT, host: HOST })
     console.log(`[server] Listening on http://${HOST}:${PORT}`)
+    refresher.start()
   } catch (err) {
     console.error('[server] Failed to start:', err.message)
     process.exit(1)
@@ -35,6 +37,7 @@ async function start() {
 
 async function shutdown() {
   console.log('[server] Shutting down...')
+  refresher.stop()
   await cache.disconnect()
   await fastify.close()
   process.exit(0)
