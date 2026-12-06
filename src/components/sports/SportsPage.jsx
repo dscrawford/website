@@ -3,11 +3,13 @@ import TopNav from '../TopNav.jsx'
 import SportsNav from './SportsNav.jsx'
 import LeagueSection from './LeagueSection.jsx'
 import FavoritesSection from './FavoritesSection.jsx'
+import TeamResults from './TeamResults.jsx'
 import DatePicker from './DatePicker.jsx'
 import { todayISO, formatDay } from './dates.js'
 import useSportsData from '../../hooks/useSportsData.js'
 import useFavorites from '../../hooks/useFavorites.js'
-import { filterGames } from './gameFilter.js'
+import useTeamDirectory from '../../hooks/useTeamDirectory.js'
+import { filterGames, filterTeams } from './gameFilter.js'
 import { LEAGUES, isValidDay } from './leagues.js'
 import './SportsPage.css'
 
@@ -55,7 +57,9 @@ export default function SportsPage({ navigate, search = window.location.search }
     navigate?.(iso === todayISO() ? '/sports' : `/sports?date=${iso}`)
   }
 
-  const searching = query.trim() !== ''
+  const trimmed = query.trim()
+  const searching = trimmed !== ''
+  const teamDirectory = useTeamDirectory(searching)
   const sections = leagues
     ? LEAGUES.map(({ key, label }) => {
         const data = leagues[key]
@@ -115,7 +119,19 @@ export default function SportsPage({ navigate, search = window.location.search }
         })}
 
         {searching && sections && !anyMatches && (
-          <p className="sports-status">No games match &quot;{query.trim()}&quot;.</p>
+          <p className="sports-status">No games match &quot;{trimmed}&quot;.</p>
+        )}
+
+        {searching && (
+          <TeamResults
+            key={trimmed.toLowerCase()}
+            teams={filterTeams(teamDirectory.directory, trimmed)}
+            query={trimmed}
+            loading={teamDirectory.loading}
+            error={teamDirectory.error}
+            navigate={navigate}
+            date={date}
+          />
         )}
 
         {lastUpdated && !date && (

@@ -1,8 +1,9 @@
 import { LEAGUES, DATE_CACHE_TTL_SECONDS, RANKINGS_CACHE_TTL_SECONDS, SEASON_CACHE_TTL_SECONDS } from '../config.js'
 import { isValidDate, isPastDate } from './dates.js'
-import { fetchScoreboard, fetchSeason, fetchTeams, fetchRankingsIndex, fetchRanking } from './espn-client.js'
+import { fetchScoreboard, fetchSeason, fetchRankingsIndex, fetchRanking } from './espn-client.js'
+import { getTeamIndex } from './team-directory.js'
 import { gridFromCalendar, gridFromSeasonTypes, weekIndexAt } from './season-grid.js'
-import { transformRanking, transformTeamIndex } from '../transformers/rankings-transformer.js'
+import { transformRanking } from '../transformers/rankings-transformer.js'
 import { dedupe } from './inflight.js'
 import * as cache from './cache.js'
 
@@ -27,11 +28,8 @@ async function cached(key, ttl, produce) {
   })
 }
 
-async function getTeamIndex(cfg) {
-  const teams = await cached(`teams:${cfg.key}`, SEASON_CACHE_TTL_SECONDS, async () => {
-    const raw = await fetchTeams(cfg.sport, cfg.league)
-    return raw ? transformTeamIndex(raw) : null
-  })
+async function requireTeamIndex(cfg) {
+  const teams = await getTeamIndex(cfg)
   if (!teams) throw new UpstreamError('team directory unavailable')
   return teams
 }
@@ -96,7 +94,7 @@ async function fetchRankings(cfg, day) {
   const grid = await getSeasonGrid(cfg, day)
   if (!grid) throw new UpstreamError('season calendar unavailable')
   const index = weekIndexAt(grid.weeks, day)
-  const teams = await getTeamIndex(cfg)
+  const teams = await requireTeamIndex(cfg)
   const polls = await pollsInForce(cfg, grid, day, index, teams)
   return {
     league: cfg.key,

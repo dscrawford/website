@@ -56,3 +56,20 @@ export function seasonOptions(now = new Date()) {
 export function isValidSeason(value, now = new Date()) {
   return typeof value === 'string' && /^\d{4}$/.test(value) && seasonOptions(now).includes(value)
 }
+
+// ESPN's season for a day: football spills into Jan/Feb, basketball is
+// named by the year it ends, baseball is the calendar year
+const SEASON_ROLLOVER = Object.freeze({
+  nfl: (y, m) => (m <= 2 ? y - 1 : y),
+  ncaaf: (y, m) => (m <= 2 ? y - 1 : y),
+  nba: (y, m) => (m >= 8 ? y + 1 : y),
+  cbb: (y, m) => (m >= 8 ? y + 1 : y),
+})
+
+export function seasonForDate(leagueKey, day) {
+  if (!isValidDay(day)) return undefined
+  const year = Number(day.slice(0, 4))
+  const month = Number(day.slice(5, 7))
+  const roll = SEASON_ROLLOVER[leagueKey]
+  return String(roll ? roll(year, month) : year)
+}

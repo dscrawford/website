@@ -9,10 +9,12 @@ vi.mock('../services/lazy-fetcher.js', () => ({
 }))
 vi.mock('../services/rankings-fetcher.js', () => ({ getRankings: vi.fn() }))
 vi.mock('../services/standings-fetcher.js', () => ({ getStandings: vi.fn() }))
+vi.mock('../services/team-directory.js', () => ({ getTeamDirectory: vi.fn() }))
 
 import * as lazyFetcher from '../services/lazy-fetcher.js'
 import { getRankings } from '../services/rankings-fetcher.js'
 import { getStandings } from '../services/standings-fetcher.js'
+import { getTeamDirectory } from '../services/team-directory.js'
 import scoresRoutes from './scores.js'
 
 async function buildApp() {
@@ -365,5 +367,31 @@ describe('GET /api/scores/:league/standings', () => {
     const res = await app.inject({ method: 'GET', url: '/api/scores/nba/standings' })
     expect(res.json()).toEqual({ success: true, data: { league: 'nba', season: null, columns: [], groups: [], fetchedAt: null }, error: null })
     expect(res.headers['cache-control']).toBe('no-store')
+  })
+})
+
+describe('GET /api/scores/teams', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('serves the team directory, cacheable for an hour', async () => {
+    const leagues = { nfl: [{ id: '1', abbreviation: 'ATL', name: 'Atlanta Falcons', logo: null }], nba: [] }
+    getTeamDirectory.mockResolvedValue(leagues)
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/scores/teams' })
+    expect(res.statusCode).toBe(200)
+    expect(res.headers['x-content-type-options']).toBe('nosniff')
+    expect(res.headers['cache-control']).toBe('public, max-age=3600')
+    expect(res.json()).toEqual({ success: true, data: { leagues }, error: null })
+    expect(lazyFetcher.getLeague).not.toHaveBeenCalled()
+  })
+
+  it('tells browsers not to hold a directory missing a league', async () => {
+    getTeamDirectory.mockResolvedValue({ nfl: [], nba: null })
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/scores/teams' })
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.json().data.leagues.nba).toBeNull()
   })
 })

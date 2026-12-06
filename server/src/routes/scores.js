@@ -1,6 +1,7 @@
 import * as lazyFetcher from '../services/lazy-fetcher.js'
 import { getRankings } from '../services/rankings-fetcher.js'
 import { getStandings } from '../services/standings-fetcher.js'
+import { getTeamDirectory } from '../services/team-directory.js'
 import { isValidDate, isPastDate, isValidSeason, isPastSeason } from '../services/dates.js'
 import { LEAGUES, GAME_ID_PATTERN, HASH_ID_PATTERN, TEAM_ID_PATTERN, DATE_CACHE_TTL_SECONDS } from '../config.js'
 
@@ -61,6 +62,15 @@ export default async function scoresRoutes(fastify) {
     })
     snapshot = { body, at: Date.now() }
     return body
+  })
+
+  // Every team per league for search; static, so it outranks /:league
+  fastify.get('/api/scores/teams', async (request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff')
+    const leagues = await getTeamDirectory()
+    const complete = Object.values(leagues).every(Boolean)
+    reply.header('Cache-Control', complete ? 'public, max-age=3600' : 'no-store')
+    return { success: true, data: { leagues }, error: null }
   })
 
   fastify.get('/api/scores/:league', async (request, reply) => {
