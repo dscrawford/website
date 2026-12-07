@@ -2,6 +2,7 @@
 // before box scores reach the cache and every visitor's browser
 import { str } from './sanitize.js'
 import { transformEvent } from './game-transformer.js'
+import { PLAYER_ID_PATTERN } from '../config.js'
 
 const MAX_TEAMS = 2
 const MAX_GROUPS = 6
@@ -21,7 +22,9 @@ function transformPlayer(entry) {
   // Position lives on the athlete for most sports, on the entry for MLB
   const position =
     str(athlete.position?.abbreviation, 8) || str(entry.position?.abbreviation, 8)
+  const id = str(athlete.id, 12)
   return Object.freeze({
+    id: id && PLAYER_ID_PATTERN.test(id) ? id : null,
     name,
     shortName: str(athlete.shortName) || name,
     position,

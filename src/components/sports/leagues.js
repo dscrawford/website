@@ -73,3 +73,13 @@ export function seasonForDate(leagueKey, day) {
   const roll = SEASON_ROLLOVER[leagueKey]
   return String(roll ? roll(year, month) : year)
 }
+
+// A player's game log; no season means the current one, and a category
+// (batting, pitching) only applies to MLB
+export function playerPath(leagueKey, playerId, { season, category } = {}) {
+  const params = new URLSearchParams()
+  if (season) params.set('season', season)
+  if (category) params.set('category', category)
+  const query = params.toString()
+  return `/sports/players/${leagueKey}/${playerId}${query ? `?${query}` : ''}`
+}

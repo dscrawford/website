@@ -2,9 +2,20 @@ import * as lazyFetcher from '../services/lazy-fetcher.js'
 import { getRankings } from '../services/rankings-fetcher.js'
 import { getStandings } from '../services/standings-fetcher.js'
 import { getTeamDirectory } from '../services/team-directory.js'
+import { searchPlayers, getPlayer, normalizePlayerQuery } from '../services/player-fetcher.js'
 import * as activity from '../services/activity.js'
 import { isValidDate, isPastDate, isValidSeason, isPastSeason } from '../services/dates.js'
-import { LEAGUES, GAME_ID_PATTERN, HASH_ID_PATTERN, TEAM_ID_PATTERN, DATE_CACHE_TTL_SECONDS } from '../config.js'
+import {
+  LEAGUES,
+  GAME_ID_PATTERN,
+  HASH_ID_PATTERN,
+  TEAM_ID_PATTERN,
+  PLAYER_ID_PATTERN,
+  PLAYER_CATEGORIES,
+  PLAYER_QUERY_MIN,
+  PLAYER_QUERY_MAX,
+  DATE_CACHE_TTL_SECONDS,
+} from '../config.js'
 
 const VALID_KEYS = new Set(LEAGUES.map((l) => l.key))
 const POLL_KEYS = new Set(LEAGUES.filter((l) => l.polls).map((l) => l.key))
@@ -237,6 +248,53 @@ export default async function scoresRoutes(fastify) {
     if (!data) {
       reply.header('Cache-Control', 'no-store')
       return { success: true, data: { league, season: null, columns: [], groups: [], fetchedAt: null }, error: null }
+    }
+    const maxAge = season && isPastSeason(season) ? DATE_CACHE_TTL_SECONDS : 300
+    reply.header('Cache-Control', `public, max-age=${maxAge}`)
+    return { success: true, data, error: null }
+  })
+  // Name search over ESPN athletes, only ever called on demand
+  fastify.get('/api/scores/players/search', async (request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff')
+    const query = normalizePlayerQuery(request.query?.q)
+    if (!query) {
+      reply.code(400)
+      return { success: false, data: null, error: `Query must be ${PLAYER_QUERY_MIN}-${PLAYER_QUERY_MAX} letters` }
+    }
+    const data = await searchPlayers(query)
+    if (!data) {
+      reply.header('Cache-Control', 'no-store')
+      return { success: true, data: { query, players: [], fetchedAt: null }, error: null }
+    }
+    reply.header('Cache-Control', 'public, max-age=3600')
+    return { success: true, data, error: null }
+  })
+
+  // One player's bio and game log: current season, or ?season=YYYY;
+  // ?category=batting|pitching for MLB
+  fastify.get('/api/scores/:league/players/:playerId', async (request, reply) => {
+    const { league, playerId } = request.params
+    reply.header('X-Content-Type-Options', 'nosniff')
+    if (!VALID_KEYS.has(league)) return unknownLeague(reply)
+    if (!PLAYER_ID_PATTERN.test(playerId)) {
+      reply.code(400)
+      return { success: false, data: null, error: 'Invalid player id' }
+    }
+    const season = request.query?.season || undefined
+    if (season !== undefined && !isValidSeason(season)) {
+      reply.code(400)
+      return { success: false, data: null, error: 'Invalid season; use a four-digit year' }
+    }
+    const category = request.query?.category || undefined
+    if (category !== undefined && (league !== 'mlb' || !PLAYER_CATEGORIES.includes(category))) {
+      reply.code(400)
+      return { success: false, data: null, error: 'Invalid category' }
+    }
+
+    const data = await getPlayer(league, playerId, season, category)
+    if (!data) {
+      reply.header('Cache-Control', 'no-store')
+      return { success: true, data: { league, playerId, athlete: null, sections: [], fetchedAt: null }, error: null }
     }
     const maxAge = season && isPastSeason(season) ? DATE_CACHE_TTL_SECONDS : 300
     reply.header('Cache-Control', `public, max-age=${maxAge}`)

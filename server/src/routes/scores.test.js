@@ -9,12 +9,18 @@ vi.mock('../services/lazy-fetcher.js', () => ({
 }))
 vi.mock('../services/rankings-fetcher.js', () => ({ getRankings: vi.fn() }))
 vi.mock('../services/standings-fetcher.js', () => ({ getStandings: vi.fn() }))
+vi.mock('../services/player-fetcher.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  searchPlayers: vi.fn(),
+  getPlayer: vi.fn(),
+}))
 vi.mock('../services/team-directory.js', () => ({ getTeamDirectory: vi.fn() }))
 
 import * as lazyFetcher from '../services/lazy-fetcher.js'
 import { getRankings } from '../services/rankings-fetcher.js'
 import { getStandings } from '../services/standings-fetcher.js'
 import { getTeamDirectory } from '../services/team-directory.js'
+import { searchPlayers, getPlayer } from '../services/player-fetcher.js'
 import * as activity from '../services/activity.js'
 import scoresRoutes from './scores.js'
 
@@ -437,5 +443,82 @@ describe('activity tracking for the refresher', () => {
     await app.inject({ method: 'GET', url: '/api/scores/nba/games/999999' })
     await app.inject({ method: 'GET', url: '/api/scores/nba/games/h1a2b3c4d' })
     expect(activity.watchedGames()).toEqual([])
+  })
+})
+
+describe('GET /api/scores/players/search', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('returns matching players with an hour of caching', async () => {
+    const data = { query: 'lebron', players: [{ id: '1966', name: 'LeBron James', league: 'nba' }], fetchedAt: 'now' }
+    searchPlayers.mockResolvedValue(data)
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/scores/players/search?q=LeBron' })
+    expect(res.statusCode).toBe(200)
+    expect(searchPlayers).toHaveBeenCalledWith('lebron')
+    expect(res.headers['cache-control']).toBe('public, max-age=3600')
+    expect(res.json()).toEqual({ success: true, data, error: null })
+  })
+
+  it('rejects short or odd queries without searching', async () => {
+    const app = await buildApp()
+    for (const q of ['', 'le', 'a%26b%3Dc', 'x'.repeat(41)]) {
+      const res = await app.inject({ method: 'GET', url: `/api/scores/players/search?q=${q}` })
+      expect(res.statusCode).toBe(400)
+    }
+    expect(searchPlayers).not.toHaveBeenCalled()
+  })
+
+  it('answers an empty list, uncached, when ESPN fails', async () => {
+    searchPlayers.mockResolvedValue(null)
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/scores/players/search?q=lebron' })
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.json().data.players).toEqual([])
+  })
+})
+
+describe('GET /api/scores/:league/players/:playerId', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('returns the game log, cached briefly for the current season and long for past ones', async () => {
+    const data = { league: 'nba', playerId: '1966', sections: [] }
+    getPlayer.mockResolvedValue(data)
+    const app = await buildApp()
+    let res = await app.inject({ method: 'GET', url: '/api/scores/nba/players/1966' })
+    expect(getPlayer).toHaveBeenCalledWith('nba', '1966', undefined, undefined)
+    expect(res.headers['cache-control']).toBe('public, max-age=300')
+    expect(res.json()).toEqual({ success: true, data, error: null })
+
+    res = await app.inject({ method: 'GET', url: '/api/scores/mlb/players/39832?season=2024&category=pitching' })
+    expect(getPlayer).toHaveBeenLastCalledWith('mlb', '39832', '2024', 'pitching')
+    expect(res.headers['cache-control']).toMatch(/max-age=\d{4,}/)
+  })
+
+  it('validates league, id, season and category', async () => {
+    const app = await buildApp()
+    expect((await app.inject({ method: 'GET', url: '/api/scores/cricket/players/1' })).statusCode).toBe(404)
+    for (const url of [
+      '/api/scores/nba/players/01',
+      '/api/scores/nba/players/abc',
+      '/api/scores/nba/players/1?season=20x4',
+      '/api/scores/nba/players/1?category=pitching',
+      '/api/scores/mlb/players/1?category=fielding',
+    ]) {
+      expect((await app.inject({ method: 'GET', url })).statusCode).toBe(400)
+    }
+    expect(getPlayer).not.toHaveBeenCalled()
+  })
+
+  it('answers an empty log, uncached, when ESPN fails', async () => {
+    getPlayer.mockResolvedValue(null)
+    const app = await buildApp()
+    const res = await app.inject({ method: 'GET', url: '/api/scores/nba/players/1966' })
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.json().data).toMatchObject({ athlete: null, sections: [] })
   })
 })

@@ -69,7 +69,7 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
               </p>
             </div>
             <SchedulePanel leagueKey={leagueKey} game={game} navigate={navigate} />
-            <BoxScore boxScore={boxScore} sport={sport} loading={loading} error={error} onRetry={retry} />
+            <BoxScore boxScore={boxScore} sport={sport} leagueKey={leagueKey} navigate={navigate} loading={loading} error={error} onRetry={retry} />
           </>
         )}
       </div>

@@ -4,11 +4,13 @@ import SportsNav from './SportsNav.jsx'
 import LeagueSection from './LeagueSection.jsx'
 import FavoritesSection from './FavoritesSection.jsx'
 import TeamResults from './TeamResults.jsx'
+import PlayerResults from './PlayerResults.jsx'
 import DatePicker from './DatePicker.jsx'
 import { todayISO, formatDay } from './dates.js'
 import useSportsData from '../../hooks/useSportsData.js'
 import useFavorites from '../../hooks/useFavorites.js'
 import useTeamDirectory from '../../hooks/useTeamDirectory.js'
+import usePlayerSearch from '../../hooks/usePlayerSearch.js'
 import { filterGames, filterTeams } from './gameFilter.js'
 import { LEAGUES, isValidDay } from './leagues.js'
 import './SportsPage.css'
@@ -60,6 +62,7 @@ export default function SportsPage({ navigate, search = window.location.search }
   const trimmed = query.trim()
   const searching = trimmed !== ''
   const teamDirectory = useTeamDirectory(searching)
+  const playerSearch = usePlayerSearch(query)
   const sections = leagues
     ? LEAGUES.map(({ key, label }) => {
         const data = leagues[key]
@@ -86,7 +89,7 @@ export default function SportsPage({ navigate, search = window.location.search }
           ref={searchRef}
           className="sports-search"
           type="search"
-          placeholder='Search teams — "OU" or "Oklahoma" (Ctrl+F)'
+          placeholder='Search teams or players — "OU", "Oklahoma" or "LeBron" (Ctrl+F)'
           aria-label="Search games"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -129,6 +132,17 @@ export default function SportsPage({ navigate, search = window.location.search }
             query={trimmed}
             loading={teamDirectory.loading}
             error={teamDirectory.error}
+            navigate={navigate}
+            date={date}
+          />
+        )}
+
+        {searching && playerSearch.active && (
+          <PlayerResults
+            players={playerSearch.players}
+            query={trimmed}
+            loading={playerSearch.loading}
+            error={playerSearch.error}
             navigate={navigate}
             date={date}
           />
