@@ -2,6 +2,7 @@ import TopNav from '../TopNav.jsx'
 import TeamRow from './TeamRow.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import BoxScore from './BoxScore.jsx'
+import PlayByPlay from './PlayByPlay.jsx'
 import SchedulePanel from './SchedulePanel.jsx'
 import { formatMatchup, formatVenue } from './gameVenue.js'
 import { withLiveScore } from './liveScore.js'
@@ -69,6 +70,7 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
               </p>
             </div>
             <SchedulePanel leagueKey={leagueKey} game={game} navigate={navigate} />
+            <PlayByPlay plays={boxScore?.plays} live={game.status?.state === 'in'} />
             <BoxScore boxScore={boxScore} sport={sport} loading={loading} error={error} onRetry={retry} />
           </>
         )}
