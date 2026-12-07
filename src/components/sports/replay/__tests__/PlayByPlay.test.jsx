@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, cleanup, fireEvent, within, act } from '@testing-library/react'
+import PlayByPlay from '../PlayByPlay.jsx'
+
+const GAME = { id: '9', homeTeam: { abbreviation: 'KC', logo: null }, awayTeam: { abbreviation: 'BUF', logo: null } }
+
+const fb = (id, clock, team, text, replay, extra = {}) => ({ id, clock, team, text, awayScore: 0, homeScore: 0, scoring: false, replay, ...extra })
+
+const FEED = {
+  groups: [
+    {
+      title: 'KC · Punt',
+      subtitle: '1 play, 0 yards',
+      plays: [fb('1', 'Q1 15:00', 'KC', 'KC K kicks off', { kind: 'kickoff', side: 'home', start: 35, end: 75 })],
+    },
+    {
+      title: 'BUF · Touchdown',
+      subtitle: '3 plays, 80 yards',
+      plays: [
+        fb('2', 'Q1 14:55', 'BUF', 'BUF RB runs for 5 yards', { kind: 'run', side: 'away', start: 75, end: 70, down: 1, distance: 10 }),
+        fb('3', 'Q2 3:10', 'BUF', 'BUF QB pass for a TOUCHDOWN', { kind: 'touchdown', via: 'pass', side: 'away', start: 20, end: -5, player: { name: 'J. Cook', headshot: 'https://a.espncdn.com/cook.png' } }, { scoring: true, awayScore: 7 }),
+      ],
+    },
+    {
+      title: 'KC · Field Goal',
+      subtitle: null,
+      plays: [fb('4', 'Q2 0:02', 'KC', 'KC K 40 yd field goal is GOOD', { kind: 'field-goal', side: 'home', start: 70, end: 110, made: true }, { scoring: true, awayScore: 7, homeScore: 3 })],
+    },
+  ],
+}
+
+function renderPbp(props = {}) {
+  return render(<PlayByPlay feed={FEED} sport="football" game={GAME} {...props} />)
+}
+
+const current = () => screen.getByRole('list', { name: 'Plays' }).querySelector('[aria-current="true"]')
+
+describe('PlayByPlay', () => {
+  let frames
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    // Manual animation clock: tests step frames themselves
+    frames = new Map()
+    let id = 0
+    vi.stubGlobal('requestAnimationFrame', (cb) => {
+      frames.set(++id, cb)
+      return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (i) => frames.delete(i))
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  const tick = (now) =>
+    act(() => {
+      const due = [...frames.values()]
+      frames.clear()
+      due.forEach((cb) => cb(now))
+    })
+
+  it('lists every play under its drive, opening on the last one', () => {
+    renderPbp()
+    const list = screen.getByRole('list', { name: 'Plays' })
+    expect(within(list).getAllByRole('button')).toHaveLength(4)
+    expect(list.textContent).toContain('BUF · Touchdown · 3 plays, 80 yards')
+    expect(list.textContent).toContain('KC · Field Goal')
+    expect(current().textContent).toContain('field goal')
+    expect(screen.getByTestId('pbp-score').textContent).toBe('BUF 7 – KC 3')
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Replay: KC K 40 yd field goal is GOOD')
+  })
+
+  it('jumps to a play from the list and shows its score and clock', () => {
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: /runs for 5 yards/ }))
+    expect(current().textContent).toContain('runs for 5 yards')
+    expect(screen.getByTestId('pbp-score').textContent).toBe('BUF 0 – KC 0')
+    expect(document.querySelector('.pbp-hud-clock').textContent).toBe('Q1 14:55')
+  })
+
+  it('steps with previous/next, disabling them at the ends', () => {
+    renderPbp()
+    expect(screen.getByRole('button', { name: 'Next play' }).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Previous play' }))
+    expect(current().textContent).toContain('TOUCHDOWN')
+    fireEvent.change(screen.getByRole('slider', { name: 'Replay position' }), { target: { value: '0' } })
+    expect(current().textContent).toContain('kicks off')
+    expect(screen.getByRole('button', { name: 'Previous play' }).disabled).toBe(true)
+  })
+
+  it('plays through the game on the animation clock and stops at the end', () => {
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    expect(screen.getByRole('button', { name: 'Pause replay' })).toBeTruthy()
+    expect(current().textContent).toContain('kicks off')
+    tick(0)
+    tick(1000)
+    expect(current().textContent).toContain('kicks off')
+    tick(1800)
+    expect(current().textContent).toContain('runs for 5 yards')
+    // faster speed shortens each play
+    fireEvent.click(screen.getByRole('button', { name: '4×' }))
+    expect(screen.getByRole('button', { name: '4×' }).getAttribute('aria-pressed')).toBe('true')
+    tick(5000)
+    tick(5500)
+    expect(current().textContent).toContain('TOUCHDOWN')
+    tick(6000)
+    tick(7000)
+    tick(8000)
+    tick(9000)
+    expect(current().textContent).toContain('field goal')
+    expect(screen.getByRole('button', { name: 'Play replay' })).toBeTruthy()
+  })
+
+  it('pauses on demand', () => {
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause replay' }))
+    tick(0)
+    tick(99999)
+    expect(current().textContent).toContain('kicks off')
+  })
+
+  it('jumps straight to outcomes when the user prefers reduced motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    window.matchMedia = globalThis.matchMedia
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    tick(0)
+    tick(2000)
+    expect(current().textContent).toContain('runs for 5 yards')
+    delete window.matchMedia
+  })
+
+  it('filters to scoring plays and back', () => {
+    renderPbp()
+    expect(screen.getByRole('button', { name: 'All plays' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Scoring' }))
+    const items = within(screen.getByRole('list', { name: 'Plays' })).getAllByRole('button')
+    expect(items).toHaveLength(2)
+    expect(items[0].textContent).toContain('BUF 7 – KC 0')
+    fireEvent.click(screen.getByRole('button', { name: 'All plays' }))
+    expect(within(screen.getByRole('list', { name: 'Plays' })).getAllByRole('button')).toHaveLength(4)
+  })
+
+  it('follows new plays from a live game while parked on the latest', () => {
+    const { rerender } = renderPbp()
+    const more = { groups: [...FEED.groups, { title: 'BUF · Punt', plays: [fb('5', 'Q2 0:00', 'BUF', 'BUF P punts 40 yards', { kind: 'punt', side: 'away', start: 70, end: 30 })] }] }
+    rerender(<PlayByPlay feed={more} sport="football" game={GAME} />)
+    expect(current().textContent).toContain('punts 40 yards')
+  })
+
+  it('keeps the current play scrolled into view inside the list', () => {
+    renderPbp()
+    const list = screen.getByRole('list', { name: 'Plays' })
+    Object.defineProperty(list, 'clientHeight', { value: 50, configurable: true })
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get() { return this.tagName === 'BUTTON' ? 400 : 0 } })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 20 })
+    fireEvent.click(screen.getByRole('button', { name: 'Previous play' }))
+    expect(list.scrollTop).toBe(400 - 25 + 10)
+    delete HTMLElement.prototype.offsetTop
+    delete HTMLElement.prototype.offsetHeight
+  })
+
+  it('renders nothing for other sports and says when plays are loading or missing', () => {
+    const { container, unmount } = renderPbp({ sport: 'hockey' })
+    expect(container.innerHTML).toBe('')
+    unmount()
+    const again = renderPbp({ feed: null, loading: true })
+    expect(screen.getByText('Loading play-by-play...')).toBeTruthy()
+    again.unmount()
+    renderPbp({ feed: null })
+    expect(screen.getByText('Play-by-play not available yet.')).toBeTruthy()
+  })
+
+  it('loads team logos and art for the canvas', () => {
+    const made = []
+    vi.stubGlobal(
+      'Image',
+      class {
+        set src(v) {
+          made.push(v)
+          this.complete = true
+          this.naturalWidth = 1
+          this.onload?.()
+        }
+      }
+    )
+    renderPbp({ game: { ...GAME, homeTeam: { abbreviation: 'KC', logo: 'https://a.espncdn.com/kc.png' } } })
+    expect(made).toEqual(expect.arrayContaining(['/sports-replay/football-field.webp', '/sports-replay/football-player.png', 'https://a.espncdn.com/kc.png']))
+    fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
+    expect(made).toContain('https://a.espncdn.com/cook.png')
+  })
+})

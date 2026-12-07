@@ -48,6 +48,7 @@ describe('transformPlays: basketball', () => {
       awayScore: 0,
       homeScore: 2,
       scoring: true,
+      replay: expect.objectContaining({ kind: 'other', side: 'home' }),
     })
     expect(out.groups[0].plays[0].team).toBe('BOS')
     expect(out.groups[1].plays[0].scoring).toBe(true)
@@ -197,5 +198,74 @@ describe('transformPlays: football', () => {
     )
     expect(out.groups[0].title).toBe('DET')
     expect(out.groups[0].plays[0].clock).toBe('OT 10:54')
+  })
+})
+
+describe('transformPlays: replay fields', () => {
+  const boxscore = {
+    players: [
+      {
+        statistics: [
+          {
+            athletes: [
+              { athlete: { id: '4251', displayName: 'Paul George', headshot: { href: 'https://a.espncdn.com/i/headshots/nba/players/full/4251.png' } } },
+              { athlete: { id: '77', displayName: 'Amon-Ra St. Brown', headshot: { href: 'https://a.espncdn.com/77.png' } } },
+              { athlete: { id: '78', displayName: 'Jared Goff' } },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+
+  it("attaches the shooter's name and headshot as the face for the replay", () => {
+    const shot = bbPlay('9', 1, 'Paul George makes 17-foot jumper', {
+      type: { text: 'Pullup Jump Shot' },
+      shootingPlay: true,
+      scoringPlay: true,
+      coordinate: { x: 30, y: 15 },
+      participants: [{ athlete: { id: '4251' } }],
+    })
+    const out = transformPlays({ header, boxscore, plays: [shot] }, 'basketball')
+    const { replay } = out.groups[0].plays[0]
+    expect(replay).toMatchObject({ kind: 'jumper', side: 'away', spot: { x: 30, y: 15 }, made: true })
+    expect(replay.player).toEqual({ name: 'Paul George', headshot: 'https://a.espncdn.com/i/headshots/nba/players/full/4251.png' })
+    expect(replay).not.toHaveProperty('athleteId')
+    expect(Object.isFrozen(replay.player)).toBe(true)
+  })
+
+  it('finds the football scorer in the play text, never on a safety', () => {
+    const play = (id, typeId, text, extra = {}) => ({
+      id,
+      text,
+      type: { id: typeId },
+      period: { number: 1 },
+      clock: { displayValue: '5:00' },
+      start: { team: { id: '2' }, yardsToEndzone: 12, down: 2, distance: 5 },
+      end: { team: { id: '2' }, yardsToEndzone: 0 },
+      ...extra,
+    })
+    const drives = {
+      previous: [
+        {
+          id: 'd1',
+          team: { abbreviation: 'BOS' },
+          plays: [
+            play('1', '67', 'J.Goff pass short right to A.St. Brown for 12 yards, TOUCHDOWN', { scoringPlay: true, awayScore: 7 }),
+            play('2', '20', 'J.Goff sacked in end zone, SAFETY', { scoringPlay: true, homeScore: 2 }),
+            play('3', '5', 'J.Goff up the middle for 3 yards'),
+          ],
+        },
+      ],
+    }
+    const plays = transformPlays({ header, boxscore, drives }, 'football').groups[0].plays
+    expect(plays[0].replay).toMatchObject({ kind: 'touchdown', via: 'pass', side: 'away', start: 12, end: -5, player: { name: 'Amon-Ra St. Brown' } })
+    expect(plays[1].replay.player).toBeNull()
+    expect(plays[2].replay).toMatchObject({ kind: 'run', player: null })
+  })
+
+  it('leaves replay null for sports without one', () => {
+    const out = transformPlays({ header, plays: [bbPlay('1', 1, 'Faceoff won')] }, 'hockey')
+    expect(out.groups[0].plays[0].replay).toBeNull()
   })
 })

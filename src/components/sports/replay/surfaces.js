@@ -1,0 +1,60 @@
+// Art from scripts/pack-replay-sprites.py; coordinates are measured off it
+// as fractions of the surface image.
+const BASE = '/sports-replay'
+
+// Pose order matches each strip left to right
+export const SPORTS = Object.freeze({
+  football: {
+    surface: { src: `${BASE}/football-field.webp`, width: 960, height: 407 },
+    sprite: { src: `${BASE}/football-player.png`, frameWidth: 73, frameHeight: 96, poses: ['ready', 'run', 'kick', 'throw', 'celebrate'] },
+    actorHeight: 0.24,
+    // Goal lines; the end zones and posts sit outside them
+    goalLines: [0.109, 0.89],
+    posts: [0.02, 0.98],
+  },
+  basketball: {
+    surface: { src: `${BASE}/basketball-court.webp`, width: 800, height: 447 },
+    sprite: { src: `${BASE}/basketball-player.png`, frameWidth: 56, frameHeight: 96, poses: ['ready', 'dribble', 'shoot', 'dunk', 'celebrate'] },
+    actorHeight: 0.26,
+    hoops: { left: { x: 0.062, y: 0.5 }, right: { x: 0.938, y: 0.5 } },
+  },
+  baseball: {
+    surface: { src: `${BASE}/baseball-field.webp`, width: 640, height: 478 },
+    sprite: { src: `${BASE}/baseball-player.png`, frameWidth: 75, frameHeight: 96, poses: ['stance', 'swing', 'run', 'pitch', 'celebrate'] },
+    actorHeight: 0.17,
+    // home, first, second, third
+    bases: [
+      { x: 0.5, y: 0.887 },
+      { x: 0.682, y: 0.653 },
+      { x: 0.5, y: 0.458 },
+      { x: 0.318, y: 0.653 },
+    ],
+    mound: { x: 0.5, y: 0.65 },
+  },
+})
+
+export function sportConfig(sport) {
+  return SPORTS[sport] ?? null
+}
+
+export function poseIndex(sport, pose) {
+  const i = SPORTS[sport]?.sprite.poses.indexOf(pose) ?? -1
+  return i < 0 ? 0 : i
+}
+
+/// Football yard line (0 = left goal line, 100 = right) → surface x
+export function yardToX(yard) {
+  const [a, b] = SPORTS.football.goalLines
+  const clamped = Math.max(-10, Math.min(110, yard))
+  return a + (clamped / 100) * (b - a)
+}
+
+/// Home attacks right in football and basketball
+export function attackDir(side) {
+  return side === 'home' ? 1 : -1
+}
+
+export function hoopFor(side) {
+  const { hoops } = SPORTS.basketball
+  return side === 'home' ? hoops.right : hoops.left
+}
