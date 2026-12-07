@@ -1,0 +1,113 @@
+import { describe, it, expect } from 'vitest'
+import { drawReplay, teamColors } from '../drawReplay.js'
+import { SPORTS } from '../surfaces.js'
+import { frameAt } from '../frame.js'
+
+// Records every canvas call (and the style in force) so a frame's drawing
+// can be asserted without a real canvas
+function fakeCtx() {
+  const calls = []
+  const state = {}
+  const ctx = new Proxy(state, {
+    get(target, key) {
+      if (key === 'calls') return calls
+      if (key in target) return target[key]
+      return (...args) => calls.push({ fn: key, args, fillStyle: target.fillStyle })
+    },
+    set(target, key, value) {
+      target[key] = value
+      return true
+    },
+  })
+  return ctx
+}
+
+const img = (w = 10, h = 10) => ({ complete: true, naturalWidth: w, naturalHeight: h })
+const teams = { home: 'KC', away: 'BUF' }
+const colors = teamColors('KC', 'BUF')
+const names = (ctx) => ctx.calls.map((c) => c.fn)
+const texts = (ctx) => ctx.calls.filter((c) => c.fn === 'fillText').map((c) => c.args[0])
+
+function draw(sport, play, t, images = {}, prev = null) {
+  const ctx = fakeCtx()
+  drawReplay(ctx, { sport, cfg: SPORTS[sport], images, frame: frameAt(sport, play, t, prev), side: play.side, teams, colors })
+  return ctx
+}
+
+describe('teamColors', () => {
+  it('is stable per team and never gives both sides the same color', () => {
+    expect(teamColors('KC', 'BUF')).toEqual(teamColors('KC', 'BUF'))
+    for (const [h, a] of [['KC', 'KC'], ['A', 'I'], ['LAL', 'BOS']]) {
+      const c = teamColors(h, a)
+      expect(c.home).not.toBe(c.away)
+    }
+  })
+})
+
+describe('drawReplay', () => {
+  const run = { id: '1', side: 'home', kind: 'run', start: 30, end: 40, down: 1, distance: 10, scoring: null }
+
+  it('does nothing without a context or sport', () => {
+    expect(() => drawReplay(null, { sport: 'football', cfg: SPORTS.football, images: {} })).not.toThrow()
+    const ctx = fakeCtx()
+    drawReplay(ctx, { sport: 'hockey', cfg: null, images: {} })
+    expect(ctx.calls).toEqual([])
+  })
+
+  it('paints the surface art and the sprite frame for the pose', () => {
+    const ctx = draw('football', run, 0.5, { surface: img(960, 407), sprite: img(365, 96) })
+    const images = ctx.calls.filter((c) => c.fn === 'drawImage')
+    expect(images[0].args.slice(1)).toEqual([0, 0, 960, 407])
+    // 'run' is the second frame of the strip
+    expect(images[1].args[1]).toBe(SPORTS.football.sprite.frameWidth)
+    expect(ctx.imageSmoothingEnabled).toBe(false)
+  })
+
+  it('falls back to flat shapes while art is still loading', () => {
+    const ctx = draw('football', run, 0.5, { sprite: { complete: false, naturalWidth: 0 } })
+    expect(names(ctx)).not.toContain('drawImage')
+    expect(ctx.calls.filter((c) => c.fn === 'fillRect').length).toBeGreaterThan(2)
+  })
+
+  it('draws the scrimmage and first-down lines', () => {
+    const ctx = draw('football', run, 0)
+    const lines = ctx.calls.filter((c) => c.fn === 'fillRect' && c.args[2] === 3)
+    expect(lines.map((c) => c.fillStyle)).toEqual(['#4fa3ff', '#ffd400'])
+  })
+
+  it('mirrors the sprite for the away side', () => {
+    const ctx = draw('football', { ...run, side: 'away', start: 70, end: 60 }, 0.5, { sprite: img() })
+    expect(ctx.calls.find((c) => c.fn === 'scale').args).toEqual([-1, 1])
+  })
+
+  it('shows a popup, then lets a scoring banner replace it', () => {
+    expect(texts(draw('football', { ...run, kind: 'sack', end: 22 }, 1))).toContain('SACK!')
+    const td = { ...run, kind: 'touchdown', via: 'run', end: 105, scoring: { points: 6 }, player: { name: 'KC RB' } }
+    const ctx = draw('football', td, 1)
+    expect(texts(ctx)).toEqual(expect.arrayContaining(['TOUCHDOWN!', 'KC RB  +6', 'KC']))
+    expect(names(ctx)).toContain('arc')
+  })
+
+  it("puts the scorer's headshot, else the team logo, in the face icon", () => {
+    const fg = { ...run, kind: 'field-goal', start: 75, end: 110, made: true, scoring: { points: 3 } }
+    const logo = img(500, 500)
+    const withLogo = draw('football', fg, 1, { logos: { home: logo } })
+    expect(withLogo.calls.some((c) => c.fn === 'drawImage' && c.args[0] === logo)).toBe(true)
+    expect(texts(withLogo)).not.toContain('KC')
+    const head = img(350, 254)
+    const withHead = draw('football', fg, 1, { headshot: head, logos: { home: logo } })
+    expect(withHead.calls.some((c) => c.fn === 'drawImage' && c.args[0] === head)).toBe(true)
+  })
+
+  it('draws a ball in flight with its shadow', () => {
+    const ctx = draw('basketball', { id: '1', side: 'home', kind: 'three', spot: { x: 0.7, y: 0.4 }, made: false }, 0.6)
+    expect(ctx.calls.filter((c) => c.fn === 'ellipse').length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('lights up occupied bases', () => {
+    const play = { id: '1', side: 'away', kind: 'single', hit: { x: 0.6, y: 0.5 }, onBase: [true, false, true] }
+    const ctx = draw('baseball', play, 1)
+    const diamonds = ctx.calls.filter((c) => c.fn === 'fillRect' && c.args[0] === -7)
+    expect(diamonds).toHaveLength(2)
+  })
+})

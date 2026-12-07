@@ -1,6 +1,7 @@
 // Play-by-play from the same untrusted ESPN summary as the box score,
 // normalized to groups (a period, half inning or drive) of plays
 import { str } from './sanitize.js'
+import { replayFields, teamSides, roster, footballScorer } from './replay-fields.js'
 
 const MAX_PLAYS = 800
 const MAX_GROUPS = 80
@@ -25,11 +26,25 @@ function score(value) {
   return Number.isFinite(value) ? value : null
 }
 
-function transformPlay(play, teams, { clock, team } = {}) {
+// The animated replay's fields; `player` is the face for scoring plays
+function replayOf(play, text, ctx) {
+  if (!ctx) return null
+  const { athleteId, ...fields } = replayFields(ctx.sport, play, ctx.sides) ?? {}
+  if (!fields.kind) return null
+  let player = athleteId ? (ctx.players.get(athleteId) ?? null) : null
+  // a safety's text names the tackled ball carrier, not a scorer
+  if (!player && ctx.sport === 'football' && play.scoringPlay === true && fields.kind !== 'safety') {
+    player = footballScorer(text, fields.via, ctx.players)
+  }
+  return { ...fields, player }
+}
+
+function transformPlay(play, teams, { clock, team, ctx } = {}) {
   if (!play || typeof play !== 'object') return null
   const text = str(play.text, MAX_TEXT)
   if (!text) return null
   return {
+    replay: replayOf(play, text, ctx),
     id: str(play.id, 32),
     text,
     clock: clock === undefined ? str(play.clock?.displayValue, 12) : clock,
@@ -58,7 +73,7 @@ function scoringTeams(scoringPlays) {
   return map
 }
 
-function footballGroups(drives, teams, scorers) {
+function footballGroups(drives, teams, scorers, ctx) {
   const list = [...(Array.isArray(drives?.previous) ? drives.previous : [])]
   const current = drives?.current
   if (current && !list.some((d) => d?.id && d.id === current.id)) list.push(current)
@@ -69,7 +84,7 @@ function footballGroups(drives, teams, scorers) {
     const plays = (Array.isArray(drive.plays) ? drive.plays : []).map((p) => {
       const q = quarter(p?.period?.number)
       const c = str(p?.clock?.displayValue, 12)
-      return transformPlay(p, teams, { clock: [q, c].filter(Boolean).join(' ') || null, team: scorers.get(str(p?.id, 32)) ?? team })
+      return transformPlay(p, teams, { clock: [q, c].filter(Boolean).join(' ') || null, team: scorers.get(str(p?.id, 32)) ?? team, ctx })
     })
     return {
       title: [team, result].filter(Boolean).join(' · ') || 'Drive',
@@ -81,19 +96,24 @@ function footballGroups(drives, teams, scorers) {
 }
 
 // Consecutive plays sharing a period key form one group
-function periodGroups(plays, teams, sport) {
+function periodGroups(plays, teams, sport, ctx) {
   const groups = []
   for (const play of plays) {
     if (sport === 'baseball' && !BASEBALL_EVENTS.has(play?.type?.type)) continue
     const period = play?.period
     const label = str(period?.displayValue, 32) || (period?.number ? `Period ${period.number}` : 'Game')
     const title = sport === 'baseball' && str(period?.type, 8) ? `${str(period.type, 8)} ${label}` : label
-    const out = transformPlay(play, teams, sport === 'baseball' ? { clock: null } : undefined)
+    const out = transformPlay(play, teams, sport === 'baseball' ? { clock: null, ctx } : { ctx })
     if (!out) continue
     if (groups.at(-1)?.title !== title) groups.push({ title, subtitle: null, team: null, plays: [] })
     groups.at(-1).plays.push(out)
   }
   return groups
+}
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object') Object.values(value).forEach(deepFreeze)
+  return Object.freeze(value)
 }
 
 // Keep the latest plays when over budget: a live viewer wants the end
@@ -106,7 +126,7 @@ function cap(groups) {
     const plays = group.plays.filter(Boolean).slice(-budget)
     if (plays.length === 0) continue
     budget -= plays.length
-    kept.unshift(Object.freeze({ ...group, plays: Object.freeze(plays.map(Object.freeze)) }))
+    kept.unshift(Object.freeze({ ...group, plays: Object.freeze(plays.map(deepFreeze)) }))
   }
   return kept
 }
@@ -114,11 +134,12 @@ function cap(groups) {
 export function transformPlays(raw, sport) {
   if (!raw || typeof raw !== 'object') return null
   const teams = teamAbbreviations(raw.header)
+  const ctx = { sport, sides: teamSides(raw.header), players: roster(raw.boxscore) }
   const groups =
     sport === 'football'
-      ? footballGroups(raw.drives, teams, scoringTeams(raw.scoringPlays))
+      ? footballGroups(raw.drives, teams, scoringTeams(raw.scoringPlays), ctx)
       : Array.isArray(raw.plays)
-        ? periodGroups(raw.plays, teams, sport)
+        ? periodGroups(raw.plays, teams, sport, ctx)
         : []
   const kept = cap(groups)
   return kept.length ? Object.freeze({ groups: Object.freeze(kept) }) : null

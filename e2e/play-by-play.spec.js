@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 
-// Sample data, served at the network layer like the other game-page specs
+// Scoreboard and box score (with its play-by-play feed) come from fixtures
+// at the network layer, like the other game-page specs
 const GAME = {
   id: '501',
   startTime: '2026-12-06T00:30:00Z',
@@ -10,7 +11,30 @@ const GAME = {
   awayTeam: { name: 'Celtics', abbreviation: 'BOS', score: 101, logo: null, record: null, homeAway: 'away' },
 }
 
-const play = (id, text, extra = {}) => ({ id, text, clock: '11:11', team: 'BOS', awayScore: 0, homeScore: 0, scoring: false, ...extra })
+const play = (id, text, replay, extra = {}) => ({ id, text, clock: '11:11', team: 'BOS', awayScore: 0, homeScore: 0, scoring: false, replay, ...extra })
+
+const PLAYS = {
+  groups: [
+    {
+      title: '1st Quarter',
+      subtitle: null,
+      team: null,
+      plays: [
+        play('1', 'Derrick White defensive rebound', { kind: 'rebound', side: 'away', spot: { x: 25, y: 8 }, made: null, blocked: false, offensive: false, player: null }),
+        play('2', 'Cade Cunningham makes driving layup', { kind: 'layup', side: 'home', spot: { x: 24, y: 6 }, made: true, blocked: false, player: { name: 'Cade Cunningham', headshot: null } }, { team: 'DET', scoring: true, homeScore: 2, clock: '10:48' }),
+        play('3', 'Jayson Tatum misses 25-foot three point jumper', { kind: 'three', side: 'away', spot: { x: 5, y: 20 }, made: false, blocked: false, player: null }, { clock: '10:30' }),
+      ],
+    },
+    {
+      title: '4th Quarter',
+      subtitle: null,
+      team: null,
+      plays: [
+        play('4', 'Jayson Tatum makes 26-foot three point jumper', { kind: 'three', side: 'away', spot: { x: 40, y: 24 }, made: true, blocked: false, player: { name: 'Jayson Tatum', headshot: null } }, { scoring: true, awayScore: 101, homeScore: 104, clock: '0:04' }),
+      ],
+    },
+  ],
+}
 
 const BOX = {
   gameId: '501',
@@ -22,54 +46,68 @@ const BOX = {
       groups: [{ name: 'starters', labels: ['PTS'], totals: ['101'], players: [{ name: 'Jayson Tatum', shortName: 'J. Tatum', position: 'SF', stats: ['31'] }] }],
     },
   ],
-  plays: {
-    groups: [
-      {
-        title: '1st Quarter',
-        subtitle: null,
-        team: null,
-        plays: [
-          play('1', 'Derrick White defensive rebound'),
-          play('2', 'Cade Cunningham makes driving layup', { team: 'DET', scoring: true, homeScore: 2, clock: '10:48' }),
-        ],
-      },
-      {
-        title: '4th Quarter',
-        subtitle: null,
-        team: null,
-        plays: [play('3', 'Jayson Tatum makes 26-foot three point jumper', { scoring: true, awayScore: 101, homeScore: 104, clock: '0:04' })],
-      },
-    ],
-  },
+  plays: PLAYS,
 }
 
-test.describe('Play-by-play', () => {
+const ok = (data) => ({ json: { success: true, data, error: null } })
+
+test.describe('Play-by-play replay', () => {
   test.beforeEach(async ({ page }) => {
     await page.route('**/api/scores', (route) =>
-      route.fulfill({
-        json: { success: true, data: { leagues: { nba: { league: 'nba', sport: 'basketball', label: 'NBA', games: [GAME] } } }, error: null },
-      })
+      route.fulfill(ok({ leagues: { nba: { league: 'nba', sport: 'basketball', label: 'NBA', games: [GAME] } } }))
     )
-    await page.route('**/api/scores/nba/games/501', (route) =>
-      route.fulfill({ json: { success: true, data: BOX, error: null } })
+    await page.route('**/api/scores/nba/games/501', (route) => route.fulfill(ok(BOX)))
+    await page.route('**/api/scores/*/teams/*/schedule', (route) =>
+      route.fulfill(ok({ teamId: '1', team: {}, season: '2026', fetchedAt: 'x', games: [] }))
     )
   })
 
-  test('opens on scoring plays above the box score and toggles to all plays', async ({ page }) => {
+  test('the tab paints the court and lists plays with a scoring filter', async ({ page }) => {
     await page.goto('/sports/501')
-    const section = page.getByRole('region', { name: 'PLAY-BY-PLAY' })
-    await expect(section).toBeVisible()
-    await expect(section.getByRole('button', { name: 'Scoring' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(section.getByRole('listitem')).toHaveCount(2)
-    await expect(section.getByText('101-104')).toBeVisible()
-    await expect(section.getByText('Derrick White defensive rebound')).toHaveCount(0)
+    await expect(page.getByText('J. Tatum')).toBeVisible()
+    await page.getByRole('tab', { name: 'PLAY-BY-PLAY' }).click()
+    await expect(page).toHaveURL(/tab=plays/)
+    await expect(page.getByText('J. Tatum')).toHaveCount(0)
 
-    const sectionBox = await section.boundingBox()
-    const boxScoreBox = await page.getByText('J. Tatum').boundingBox()
-    expect(sectionBox.y).toBeLessThan(boxScoreBox.y)
+    const replay = page.getByRole('region', { name: 'Play-by-play replay' })
+    // The court art is painted (same-origin, so the canvas is readable)
+    const canvas = replay.locator('canvas')
+    await expect
+      .poll(() => canvas.evaluate((c) => c.getContext('2d').getImageData(c.width / 2, c.height - 30, 1, 1).data[0]))
+      .toBeGreaterThan(150)
 
-    await section.getByRole('button', { name: 'All plays' }).click()
-    await expect(section.getByRole('listitem')).toHaveCount(3)
-    await expect(section.getByText('Derrick White defensive rebound')).toBeVisible()
+    const list = replay.getByRole('list', { name: 'Plays' })
+    await expect(list.getByRole('button')).toHaveCount(4)
+    await expect(list.locator('[aria-current="true"]')).toContainText('26-foot three point jumper')
+    await expect(replay.getByTestId('pbp-score')).toHaveText('BOS 101 – DET 104')
+
+    await replay.getByRole('button', { name: 'Scoring' }).click()
+    await expect(list.getByRole('button')).toHaveCount(2)
+    await expect(list.getByText('Derrick White defensive rebound')).toHaveCount(0)
+    await list.getByRole('button', { name: /driving layup/ }).click()
+    await expect(replay.getByTestId('pbp-score')).toHaveText('BOS 0 – DET 2')
+    await expect(replay.locator('.pbp-hud-clock')).toHaveText('1st Quarter · 10:48')
+
+    await replay.getByRole('button', { name: 'All plays' }).click()
+    await expect(list.getByRole('button')).toHaveCount(4)
+  })
+
+  test('play runs the game forward and pause stops it', async ({ page }) => {
+    await page.goto('/sports/501?tab=plays')
+    const replay = page.getByRole('region', { name: 'Play-by-play replay' })
+    const slider = replay.getByRole('slider', { name: 'Replay position' })
+
+    await replay.getByRole('button', { name: '4×' }).click()
+    await replay.getByRole('button', { name: 'Play replay' }).click()
+    await expect(slider).toHaveValue('0')
+    await expect.poll(async () => Number(await slider.inputValue()), { timeout: 10000 }).toBeGreaterThan(1)
+
+    await replay.getByRole('button', { name: 'Pause replay' }).click()
+    const paused = await slider.inputValue()
+    await page.waitForTimeout(1500)
+    await expect(slider).toHaveValue(paused)
+
+    await replay.getByRole('button', { name: 'Previous play' }).click()
+    await expect(replay.getByRole('button', { name: 'Next play' })).toBeEnabled()
   })
 })
