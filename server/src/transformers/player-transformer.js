@@ -99,9 +99,8 @@ function game(event, stats) {
   }
 }
 
-// One season of a player's games, each with their box score line. ESPN
-// groups them by season type then month (or round); flattened here into
-// one newest-first list per season type. Preseason is left out.
+// ESPN groups games by season type then month; flattened newest-first per
+// season type, preseason dropped
 export function transformGamelog(raw) {
   const events = raw?.events && typeof raw.events === 'object' ? raw.events : {}
   const seasonFilter = filter(raw, 'season')

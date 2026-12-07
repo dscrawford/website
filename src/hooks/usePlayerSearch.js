@@ -21,9 +21,7 @@ export function normalizePlayerQuery(value) {
   return q
 }
 
-// Players matching the search box, fetched on demand: only for a name-like
-// query of 3+ characters, after typing pauses, with superseded requests
-// aborted. `active` is false when the query does not qualify.
+// Players matching the search box; `active` is false until the query qualifies
 export default function usePlayerSearch(value) {
   const query = normalizePlayerQuery(value)
   const [result, setResult] = useState({ query: null, players: null, error: false })
