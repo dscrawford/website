@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import TopNav from '../TopNav.jsx'
 import TeamRow from './TeamRow.jsx'
 import StatusBadge from './StatusBadge.jsx'
@@ -8,6 +9,8 @@ import { withLiveScore } from './liveScore.js'
 import useSportsData from '../../hooks/useSportsData.js'
 import useBoxScore from '../../hooks/useBoxScore.js'
 import { isValidDay, teamPath } from './leagues.js'
+import PlayByPlay from './replay/PlayByPlay.jsx'
+import { sportConfig } from './replay/surfaces.js'
 import './GameBoxScorePage.css'
 
 // The URL carries only the game id; the league is resolved from the live
@@ -30,6 +33,18 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
   const { leagueKey, label, sport, game: boardGame, boardAt } = findGame(leagues, gameId)
   const { boxScore, loading, error, retry } = useBoxScore(leagueKey, gameId)
   const game = withLiveScore(boardGame, boardAt, boxScore)
+
+  const hasReplay = Boolean(sportConfig(sport))
+  const [tab, setTab] = useState(() => (new URLSearchParams(search).get('tab') === 'plays' ? 'plays' : 'box'))
+  // ?tab=plays keeps the replay linkable
+  const selectTab = (next) => {
+    setTab(next)
+    const url = new URL(window.location.href)
+    if (next === 'plays') url.searchParams.set('tab', 'plays')
+    else url.searchParams.delete('tab')
+    window.history.replaceState(window.history.state, '', url)
+  }
+  const showPlays = hasReplay && tab === 'plays'
 
   const notFound = !scoresLoading && leagues && !game
   const backHref = date ? `/sports?date=${date}` : '/sports'
@@ -69,7 +84,34 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
               </p>
             </div>
             <SchedulePanel leagueKey={leagueKey} game={game} navigate={navigate} />
-            <BoxScore boxScore={boxScore} sport={sport} leagueKey={leagueKey} navigate={navigate} loading={loading} error={error} onRetry={retry} />
+            {hasReplay && (
+              <div className="game-tabs" role="tablist" aria-label="Game view">
+                {[
+                  ['box', 'BOX SCORE'],
+                  ['plays', 'PLAY-BY-PLAY'],
+                ].map(([key, text]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    id={`game-tab-${key}`}
+                    aria-controls="game-tabpanel"
+                    aria-selected={tab === key}
+                    className="sports-nav-tab game-tab"
+                    onClick={() => selectTab(key)}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div id="game-tabpanel" role={hasReplay ? 'tabpanel' : undefined} aria-labelledby={hasReplay ? `game-tab-${showPlays ? 'plays' : 'box'}` : undefined}>
+              {showPlays ? (
+                <PlayByPlay feed={boxScore?.plays} sport={sport} game={game} loading={loading} />
+              ) : (
+                <BoxScore boxScore={boxScore} sport={sport} leagueKey={leagueKey} navigate={navigate} loading={loading} error={error} onRetry={retry} />
+              )}
+            </div>
           </>
         )}
       </div>

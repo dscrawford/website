@@ -12,6 +12,7 @@ import { isValidDate, isPastDate, isValidSeason, isPastSeason } from './dates.js
 import { fetchScoreboard, fetchSummary, fetchTeamSchedule } from './espn-client.js'
 import { transformScoreboard } from '../transformers/game-transformer.js'
 import { transformBoxScore } from '../transformers/boxscore-transformer.js'
+import { transformPlays } from '../transformers/plays-transformer.js'
 import { transformSchedule } from '../transformers/schedule-transformer.js'
 import { divisionRanks } from '../transformers/standings-transformer.js'
 import { getStandings } from './standings-fetcher.js'
@@ -87,6 +88,7 @@ async function fetchBox(cfg, gameId) {
   return {
     gameId,
     ...transformBoxScore(raw),
+    plays: transformPlays(raw, cfg.sport),
     fetchedAt: new Date().toISOString(),
   }
 }

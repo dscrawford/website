@@ -12,6 +12,28 @@ const GAME = {
   awayTeam: { id: '17', name: 'Reds', abbreviation: 'CIN', score: 2, logo: null, record: null, homeAway: 'away' },
 }
 
+const PLAYS = {
+  groups: [
+    {
+      title: 'Bottom 1st Inning',
+      subtitle: null,
+      team: null,
+      plays: [
+        {
+          id: 'g',
+          text: 'Happ homered to right.',
+          clock: null,
+          team: 'CHC',
+          awayScore: 0,
+          homeScore: 1,
+          scoring: true,
+          replay: { kind: 'home-run', side: 'home', field: 'right', fly: true, onBase: [false, false, false], player: null },
+        },
+      ],
+    },
+  ],
+}
+
 const BOX = {
   gameId: '401',
   fetchedAt: 'x',
@@ -174,5 +196,46 @@ describe('GameBoxScorePage', () => {
     expect(chc.getAttribute('href')).toBe('/sports/teams/mlb/16')
     fireEvent.click(chc)
     expect(navigate).toHaveBeenCalledWith('/sports/teams/mlb/16')
+  })
+  it('switches between the box score and the play-by-play replay', async () => {
+    mockEndpoints({ box: { ...BOX, plays: PLAYS } })
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="401" />)
+    const boxTab = await screen.findByRole('tab', { name: 'BOX SCORE' })
+    expect(boxTab.getAttribute('aria-selected')).toBe('true')
+    await waitFor(() => expect(screen.getByText('D. Myers')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('tab', { name: 'PLAY-BY-PLAY' }))
+    expect(screen.getByRole('tab', { name: 'PLAY-BY-PLAY' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('region', { name: 'Play-by-play replay' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Happ homered to right/ })).toBeTruthy()
+    expect(screen.queryByText('D. Myers')).toBeNull()
+    expect(window.location.search).toContain('tab=plays')
+
+    fireEvent.click(boxTab)
+    expect(screen.getByText('D. Myers')).toBeTruthy()
+    expect(window.location.search).not.toContain('tab=plays')
+  })
+
+  it('opens straight on the replay from ?tab=plays', async () => {
+    mockEndpoints({ box: { ...BOX, plays: PLAYS } })
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="401" search="?tab=plays" />)
+    expect(await screen.findByRole('region', { name: 'Play-by-play replay' })).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Plays' }).textContent).toContain('Bottom 1st Inning')
+    expect(screen.getByTestId('pbp-score').textContent).toBe('CIN 0 – CHC 1')
+  })
+
+  it('says when a game has no play-by-play yet', async () => {
+    mockEndpoints()
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="401" search="?tab=plays" />)
+    expect(await screen.findByText('Play-by-play not available yet.')).toBeTruthy()
+  })
+
+  it('offers no replay tab for a sport without one', async () => {
+    const leagues = { nhl: { league: 'nhl', sport: 'hockey', label: 'NHL', games: [GAME] } }
+    mockEndpoints({ leagues })
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="401" search="?tab=plays" />)
+    await waitFor(() => expect(screen.getAllByText('CHC').length).toBeGreaterThan(0))
+    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Play-by-play replay' })).toBeNull()
   })
 })

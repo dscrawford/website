@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { sportConfig } from './surfaces.js'
+import { fromFeed } from './fromFeed.js'
+import { frameAt, playDuration } from './frame.js'
+import { drawReplay, teamColors } from './drawReplay.js'
+import { replayReducer, initialReplay, SPEEDS } from './replayState.js'
+import './PlayByPlay.css'
+
+function useImage(src) {
+  const [loaded, setLoaded] = useState(null)
+  useEffect(() => {
+    if (!src || typeof Image === 'undefined') return undefined
+    let live = true
+    const img = new Image()
+    img.onload = () => live && setLoaded({ src, img })
+    img.src = src
+    return () => {
+      live = false
+    }
+  }, [src])
+  return src && loaded?.src === src ? loaded.img : null
+}
+
+// SVG rather than ⏮/⏸ glyphs: those render as tofu where no font has them
+const ICONS = {
+  prev: 'M6 5h2v14H6zM20 5v14L9 12z',
+  next: 'M16 5h2v14h-2zM4 5v14l11-7z',
+  play: 'M7 4v16l13-8z',
+  pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
+}
+
+function Icon({ name }) {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+      <path d={ICONS[name]} fill="currentColor" />
+    </svg>
+  )
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+
+function ReplayCanvas({ sport, plays, state, dispatch, teams, logos }) {
+  const cfg = sportConfig(sport)
+  const canvasRef = useRef(null)
+  const play = plays[state.index]
+  const prev = plays[state.index - 1] ?? null
+  const surface = useImage(cfg.surface.src)
+  const sprite = useImage(cfg.sprite.src)
+  const homeLogo = useImage(logos.home)
+  const awayLogo = useImage(logos.away)
+  const headshot = useImage(play?.player?.headshot)
+  const colors = useMemo(() => teamColors(teams.home, teams.away), [teams.home, teams.away])
+
+  const images = useMemo(
+    () => ({ surface, sprite, headshot, logos: { home: homeLogo, away: awayLogo } }),
+    [surface, sprite, headshot, homeLogo, awayLogo]
+  )
+
+  // Paused plays show their outcome; the clock replays them from the snap
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext?.('2d')
+    const draw = (t) => drawReplay(ctx, { sport, cfg, images, frame: frameAt(sport, play, t, prev), side: play?.side, teams, colors })
+    if (!state.playing || prefersReducedMotion()) {
+      draw(1)
+      if (!state.playing) return undefined
+    }
+    const reduced = prefersReducedMotion()
+    const duration = playDuration(play) / state.speed
+    let raf = 0
+    let start = null
+    const step = (now) => {
+      start ??= now
+      const t = (now - start) / duration
+      if (!reduced) draw(Math.min(1, t))
+      if (t >= 1) dispatch({ type: 'advance' })
+      else raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [sport, cfg, play, prev, state.playing, state.speed, state.seekedAt, images, teams, colors, dispatch])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="pbp-canvas"
+      width={cfg.surface.width}
+      height={cfg.surface.height}
+      role="img"
+      aria-label={play ? `Replay: ${play.text}` : 'Replay'}
+    />
+  )
+}
+
+const FILTERS = [
+  { key: 'all', label: 'All plays' },
+  { key: 'scoring', label: 'Scoring' },
+]
+
+function PlayList({ plays, groups, index, onSelect, teams, scoringOnly }) {
+  const listRef = useRef(null)
+
+  // Keep the current play in view without scrolling the page
+  useEffect(() => {
+    const list = listRef.current
+    const item = list?.querySelector('[aria-current="true"]')
+    if (!list || !item) return
+    const top = item.offsetTop - list.offsetTop
+    if (top < list.scrollTop || top + item.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top - list.clientHeight / 2 + item.offsetHeight / 2
+    }
+  }, [index, scoringOnly])
+
+  const rows = []
+  let lastGroup = null
+  plays.forEach((play, i) => {
+    if (scoringOnly && !play.scoring) return
+    if (play.group !== lastGroup) {
+      lastGroup = play.group
+      const group = groups[play.group]
+      rows.push(
+        <li key={`g${play.group}`} className="pbp-period" aria-hidden="true">
+          {group?.title}
+          {group?.subtitle && <span className="pbp-period-sub"> · {group.subtitle}</span>}
+        </li>
+      )
+    }
+    rows.push(
+      <li key={play.id}>
+        <button
+          type="button"
+          className={`pbp-play${play.scoring ? ' pbp-play--scoring' : ''}`}
+          aria-current={i === index ? 'true' : undefined}
+          onClick={() => onSelect(i)}
+        >
+          <span className="pbp-clock">{play.clock ?? ''}</span>
+          <span className="pbp-team">{play.team ?? ''}</span>
+          <span className="pbp-text">{play.text}</span>
+          {play.scoring && (
+            <span className="pbp-score">
+              {teams.away} {play.awayScore} – {teams.home} {play.homeScore}
+            </span>
+          )}
+        </button>
+      </li>
+    )
+  })
+
+  return (
+    <ol className="pbp-list" ref={listRef} aria-label="Plays">
+      {rows}
+    </ol>
+  )
+}
+
+export default function PlayByPlay({ feed, sport, game, loading = false }) {
+  const teams = useMemo(
+    () => ({ home: game?.homeTeam?.abbreviation ?? 'HOME', away: game?.awayTeam?.abbreviation ?? 'AWAY' }),
+    [game?.homeTeam?.abbreviation, game?.awayTeam?.abbreviation]
+  )
+  const { plays, groups } = useMemo(() => fromFeed(feed, sport, teams), [feed, sport, teams])
+  const [state, dispatch] = useReducer(replayReducer, plays.length, initialReplay)
+  const [filter, setFilter] = useState('all')
+  const logos = { home: game?.homeTeam?.logo, away: game?.awayTeam?.logo }
+
+  useEffect(() => {
+    dispatch({ type: 'resize', count: plays.length })
+  }, [plays.length])
+
+  if (!sportConfig(sport)) return null
+  if (plays.length === 0) {
+    return <p className="box-status">{loading ? 'Loading play-by-play...' : 'Play-by-play not available yet.'}</p>
+  }
+
+  const play = plays[Math.min(state.index, plays.length - 1)]
+  return (
+    <section className="pbp" aria-label="Play-by-play replay">
+      <div className="pbp-stage">
+        <ReplayCanvas sport={sport} plays={plays} state={state} dispatch={dispatch} teams={teams} logos={logos} />
+      </div>
+
+      <div className="pbp-hud">
+        <span className="pbp-hud-score" data-testid="pbp-score">
+          {teams.away} {play.awayScore} – {teams.home} {play.homeScore}
+        </span>
+        <span className="pbp-hud-clock">{play.where}</span>
+      </div>
+
+      <div className="pbp-controls">
+        <button type="button" className="pbp-btn" onClick={() => dispatch({ type: 'prev' })} aria-label="Previous play" disabled={state.index === 0}>
+          <Icon name="prev" />
+        </button>
+        <button type="button" className="pbp-btn pbp-btn--main" onClick={() => dispatch({ type: 'toggle' })} aria-label={state.playing ? 'Pause replay' : 'Play replay'}>
+          <Icon name={state.playing ? 'pause' : 'play'} />
+        </button>
+        <button type="button" className="pbp-btn" onClick={() => dispatch({ type: 'next' })} aria-label="Next play" disabled={state.index >= plays.length - 1}>
+          <Icon name="next" />
+        </button>
+        <input
+          className="pbp-scrub"
+          type="range"
+          min={0}
+          max={plays.length - 1}
+          value={state.index}
+          onChange={(e) => dispatch({ type: 'seek', index: Number(e.target.value) })}
+          aria-label="Replay position"
+          aria-valuetext={`Play ${state.index + 1} of ${plays.length}`}
+        />
+        <div className="pbp-speeds" role="group" aria-label="Replay speed">
+          {SPEEDS.map((s) => (
+            <button key={s} type="button" className="pbp-btn pbp-speed" aria-pressed={state.speed === s} onClick={() => dispatch({ type: 'speed', speed: s })}>
+              {s}×
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="pbp-filters" role="group" aria-label="Show">
+        {FILTERS.map((f) => (
+          <button key={f.key} type="button" className="pbp-btn pbp-filter" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <PlayList
+        plays={plays}
+        groups={groups}
+        index={state.index}
+        teams={teams}
+        scoringOnly={filter === 'scoring'}
+        onSelect={(i) => dispatch({ type: 'seek', index: i })}
+      />
+    </section>
+  )
+}
