@@ -18,6 +18,9 @@ vi.mock('../transformers/game-transformer.js', () => ({
 vi.mock('../transformers/boxscore-transformer.js', () => ({
   transformBoxScore: vi.fn(),
 }))
+vi.mock('../transformers/plays-transformer.js', () => ({
+  transformPlays: vi.fn(),
+}))
 vi.mock('./standings-fetcher.js', () => ({
   getStandings: vi.fn(),
 }))
@@ -27,6 +30,7 @@ import { fetchScoreboard, fetchSummary, fetchTeamSchedule } from './espn-client.
 import { transformSchedule } from '../transformers/schedule-transformer.js'
 import { transformScoreboard } from '../transformers/game-transformer.js'
 import { transformBoxScore } from '../transformers/boxscore-transformer.js'
+import { transformPlays } from '../transformers/plays-transformer.js'
 import { getStandings } from './standings-fetcher.js'
 import { getLeague, getAll, getBoxScore, getTeamSchedule, refreshLeague, refreshBoxScore } from './lazy-fetcher.js'
 import { LEAGUES, DATE_CACHE_TTL_SECONDS, RETAIN_TTL_SECONDS, CACHE_TTL_SECONDS, BOX_FRESH_SECONDS } from '../config.js'
@@ -215,6 +219,7 @@ describe('lazy-fetcher — box scores', () => {
     cache.get.mockResolvedValue(null)
     fetchSummary.mockResolvedValue({ boxscore: {} })
     transformBoxScore.mockReturnValue({ teams: [{ name: 'Reds' }] })
+    transformPlays.mockReturnValue({ groups: [{ title: 'Top 1st Inning' }] })
 
     const result = await getBoxScore('mlb', '401816711')
 
@@ -225,6 +230,8 @@ describe('lazy-fetcher — box scores', () => {
       fetchedAt: expect.any(String),
     }), RETAIN_TTL_SECONDS)
     expect(result.teams).toEqual([{ name: 'Reds' }])
+    expect(transformPlays).toHaveBeenCalledWith({ boxscore: {} }, 'baseball')
+    expect(result.plays).toEqual({ groups: [{ title: 'Top 1st Inning' }] })
   })
 
   it('dedups concurrent misses for the same game', async () => {

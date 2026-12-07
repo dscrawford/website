@@ -99,6 +99,24 @@ describe('GameBoxScorePage', () => {
     expect(header.textContent).not.toContain('Top 5th')
   })
 
+  it('shows play-by-play above the box score', async () => {
+    const plays = {
+      groups: [
+        {
+          title: 'Bottom 1st Inning',
+          subtitle: null,
+          team: null,
+          plays: [{ id: 'g', text: 'Happ homered to right.', clock: null, team: 'CHC', awayScore: 0, homeScore: 1, scoring: true }],
+        },
+      ],
+    }
+    mockEndpoints({ box: { ...BOX, plays } })
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="401" />)
+    const play = await screen.findByText('Happ homered to right.')
+    const box = screen.getByText('D. Myers')
+    expect(play.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('shows not-found when no league contains the game', async () => {
     mockEndpoints({ leagues: { mlb: { league: 'mlb', label: 'MLB', games: [] } } })
     render(<GameBoxScorePage navigate={vi.fn()} gameId="999" />)
