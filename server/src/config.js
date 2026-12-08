@@ -81,3 +81,19 @@ export const ALLOWED_ORIGINS = (
   process.env.ALLOWED_ORIGINS ||
   'http://localhost:5173,https://dcraw.net,https://danielcrawford.dev'
 ).split(',')
+
+// ESPN athlete ids, same shape as team ids
+export const PLAYER_ID_PATTERN = /^[1-9]\d{0,9}$/
+// Player search and game logs live on ESPN's "common" API, not the site API
+export const ESPN_COMMON_URL = 'https://site.web.api.espn.com/apis/common/v3'
+// Player search runs only on demand: a name prefix, cached per query
+export const PLAYER_QUERY_MIN = 3
+export const PLAYER_QUERY_MAX = 40
+export const PLAYER_SEARCH_LIMIT = 8
+export const PLAYER_SEARCH_TTL_SECONDS = 60 * 60
+// A current season's game log gains a row a few times a week
+export const PLAYER_CACHE_TTL_SECONDS = 300
+// MLB logs split by role; a two-way player has both
+export const PLAYER_CATEGORIES = Object.freeze(['batting', 'pitching'])
+// Bios (team, jersey) change only on a trade or signing
+export const ATHLETE_CACHE_TTL_SECONDS = 60 * 60

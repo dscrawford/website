@@ -59,6 +59,13 @@ vi.mock('../../../hooks/useTeamDirectory.js', () => ({
   },
 }))
 
+vi.mock('../../../hooks/usePlayerSearch.js', () => ({
+  default: (query) =>
+    query.trim().length >= 3
+      ? { active: true, players: [{ id: '4431611', name: 'Caleb Williams', league: 'nfl', position: 'QB', headshot: null, team: null }], loading: false, error: false }
+      : { active: false, players: [], loading: false, error: false },
+}))
+
 import SportsPage from '../SportsPage.jsx'
 
 describe('SportsPage search', () => {
@@ -122,5 +129,16 @@ describe('SportsPage search', () => {
 
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
     expect(screen.queryByRole('region', { name: 'TEAMS' })).toBeNull()
+  })
+
+  it('lists players after teams once the query is long enough', () => {
+    render(<SportsPage navigate={vi.fn()} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ok' } })
+    expect(screen.queryByRole('region', { name: 'PLAYERS' })).toBeNull()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'caleb' } })
+    const players = screen.getByRole('region', { name: 'PLAYERS' })
+    expect(within(players).getByRole('link', { name: 'Caleb Williams' })).toBeTruthy()
+    const teams = screen.getByRole('region', { name: 'TEAMS' })
+    expect(teams.compareDocumentPosition(players) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

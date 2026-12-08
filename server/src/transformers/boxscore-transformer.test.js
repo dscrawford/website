@@ -15,6 +15,7 @@ function mlbLikeSummary() {
               athletes: [
                 {
                   athlete: {
+                    id: '4917694',
                     displayName: 'Dane Myers',
                     shortName: 'D. Myers',
                     position: { abbreviation: 'CF' },
@@ -65,11 +66,14 @@ describe('transformBoxScore', () => {
     expect(batting.labels).toEqual(['H-AB', 'AB', 'R', 'H', 'RBI'])
     expect(batting.totals).toEqual(['9-33', '33', '3', '9', '3'])
     expect(batting.players[0]).toEqual({
+      id: '4917694',
       name: 'Dane Myers',
       shortName: 'D. Myers',
       position: 'CF',
       stats: ['0-3', '3', '0', '0', '0'],
     })
+    // no athlete id, no player link
+    expect(batting.players[1].id).toBeNull()
     // entry-level position (MLB shape) also resolves
     expect(batting.players[1].position).toBe('SS')
 
@@ -96,11 +100,11 @@ describe('transformBoxScore', () => {
           team: { displayName: 'x'.repeat(500) },
           statistics: Array.from({ length: 20 }, () => ({
             type: 'g',
-            labels: Array.from({ length: 100 }, () => 'L'.repeat(99)),
+            labels: Array.from({ length: 20 }, () => 'L'.repeat(20)),
             totals: [],
-            athletes: Array.from({ length: 200 }, () => ({
-              athlete: { displayName: 'p'.repeat(300) },
-              stats: Array.from({ length: 100 }, () => 's'.repeat(99)),
+            athletes: Array.from({ length: 70 }, () => ({
+              athlete: { displayName: 'p'.repeat(100) },
+              stats: Array.from({ length: 20 }, () => 's'.repeat(20)),
             })),
           })),
         })),

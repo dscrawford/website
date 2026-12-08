@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { seasonForDate } from './leagues.js'
+import { seasonForDate, playerPath } from './leagues.js'
 
 describe('seasonForDate', () => {
   it('counts January and February football toward the season that started the fall before', () => {
@@ -20,5 +20,13 @@ describe('seasonForDate', () => {
   it('returns undefined without a valid day', () => {
     expect(seasonForDate('nfl', undefined)).toBeUndefined()
     expect(seasonForDate('nfl', '2023-13-01')).toBeUndefined()
+  })
+})
+
+describe('playerPath', () => {
+  it('links the current season by default and carries season and category', () => {
+    expect(playerPath('nba', '1966')).toBe('/sports/players/nba/1966')
+    expect(playerPath('nba', '1966', { season: '2025' })).toBe('/sports/players/nba/1966?season=2025')
+    expect(playerPath('mlb', '39832', { season: '2024', category: 'pitching' })).toBe('/sports/players/mlb/39832?season=2024&category=pitching')
   })
 })

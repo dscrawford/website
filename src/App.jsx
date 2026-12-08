@@ -7,6 +7,7 @@ import TetrisSidebar from './components/TetrisSidebar.jsx'
 import SportsPage from './components/sports/SportsPage.jsx'
 import GameBoxScorePage from './components/sports/GameBoxScorePage.jsx'
 import TeamPage from './components/sports/TeamPage.jsx'
+import PlayerPage from './components/sports/PlayerPage.jsx'
 import RankingsPage from './components/sports/RankingsPage.jsx'
 import StandingsPage from './components/sports/StandingsPage.jsx'
 import { hasPolls } from './components/sports/leagues.js'
@@ -191,6 +192,15 @@ function App() {
     return (
       <SportsErrorBoundary>
         <TeamPage navigate={navigate} leagueKey={teamMatch[1]} teamId={teamMatch[2]} search={search} />
+      </SportsErrorBoundary>
+    )
+  }
+
+  const playerMatch = pathname.match(/^\/sports\/players\/([a-z]{2,8})\/([1-9]\d{0,9})\/?$/)
+  if (playerMatch) {
+    return (
+      <SportsErrorBoundary>
+        <PlayerPage navigate={navigate} leagueKey={playerMatch[1]} playerId={playerMatch[2]} search={search} />
       </SportsErrorBoundary>
     )
   }

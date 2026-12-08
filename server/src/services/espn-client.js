@@ -1,4 +1,4 @@
-import { ESPN_BASE_URL, ESPN_STANDINGS_URL, ESPN_CORE_URL, STANDINGS_MAX_BYTES } from '../config.js'
+import { ESPN_BASE_URL, ESPN_STANDINGS_URL, ESPN_CORE_URL, ESPN_COMMON_URL, STANDINGS_MAX_BYTES } from '../config.js'
 
 // ESPN's site API is unofficial and undocumented: no keys, no SLA, and
 // endpoints or rate tolerance can change without notice. Requests stay
@@ -108,4 +108,25 @@ async function fetchJson(url, label, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs =
   } finally {
     clearTimeout(timeout)
   }
+}
+
+// Athletes, teams and articles matching a name; filtered to players here
+export async function fetchPlayerSearch(query) {
+  const params = new URLSearchParams({ query, limit: '25', type: 'player' })
+  return fetchJson(`${ESPN_COMMON_URL}/search?${params}`, 'player search')
+}
+
+// Bio card for one athlete; playerId must be pre-validated
+export async function fetchAthlete(sport, league, playerId) {
+  return fetchJson(`${ESPN_COMMON_URL}/sports/${sport}/${league}/athletes/${playerId}`, `${league} athlete`)
+}
+
+// Every game one athlete played in a season with their stat line; season
+// and category must be pre-validated and absent for the defaults
+export async function fetchGamelog(sport, league, playerId, season, category) {
+  const params = new URLSearchParams()
+  if (season) params.set('season', season)
+  if (category) params.set('category', category)
+  const query = params.size > 0 ? `?${params}` : ''
+  return fetchJson(`${ESPN_COMMON_URL}/sports/${sport}/${league}/athletes/${playerId}/gamelog${query}`, `${league} gamelog`)
 }

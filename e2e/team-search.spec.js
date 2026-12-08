@@ -38,6 +38,9 @@ test.describe('Team results in scoreboard search', () => {
       directoryRequests += 1
       return route.fulfill({ json: { success: true, data: { leagues: DIRECTORY }, error: null } })
     })
+    await page.route('**/api/scores/players/search*', (route) =>
+      route.fulfill({ json: { success: true, data: { query: '', players: [], fetchedAt: 'now' }, error: null } })
+    )
     await page.route('**/api/scores/*/teams/*/schedule*', (route) =>
       route.fulfill({ json: { success: true, data: { teamId: '6', team: null, season: null, games: [], fetchedAt: null }, error: null } })
     )

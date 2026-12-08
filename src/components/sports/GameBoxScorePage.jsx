@@ -109,7 +109,7 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
               {showPlays ? (
                 <PlayByPlay feed={boxScore?.plays} sport={sport} game={game} loading={loading} />
               ) : (
-                <BoxScore boxScore={boxScore} sport={sport} loading={loading} error={error} onRetry={retry} />
+                <BoxScore boxScore={boxScore} sport={sport} leagueKey={leagueKey} navigate={navigate} loading={loading} error={error} onRetry={retry} />
               )}
             </div>
           </>

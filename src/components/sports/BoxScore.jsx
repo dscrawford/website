@@ -1,9 +1,28 @@
 import { memo } from 'react'
 import StatHeader from './StatHeader.jsx'
 import { describeStat } from './statGlossary.js'
+import { playerPath } from './leagues.js'
 import './BoxScore.css'
 
-function StatGroup({ group, sport }) {
+// With a league, each player with an ESPN id links to their game log
+function PlayerName({ player, leagueKey, navigate }) {
+  if (!leagueKey || !player.id) return player.shortName
+  const href = playerPath(leagueKey, player.id)
+  return (
+    <a
+      className="box-player-link"
+      href={href}
+      onClick={(e) => {
+        e.preventDefault()
+        navigate?.(href)
+      }}
+    >
+      {player.shortName}
+    </a>
+  )
+}
+
+function StatGroup({ group, sport, leagueKey, navigate }) {
   return (
     <div className="box-group">
       <h4 className="box-group-name">{group.name}</h4>
@@ -24,7 +43,7 @@ function StatGroup({ group, sport }) {
           {group.players.map((player, i) => (
             <tr key={i}>
               <td className="box-player-col">
-                {player.shortName}
+                <PlayerName player={player} leagueKey={leagueKey} navigate={navigate} />
                 {player.position && <span className="box-pos"> {player.position}</span>}
               </td>
               {group.labels.map((_, col) => (
@@ -46,7 +65,7 @@ function StatGroup({ group, sport }) {
   )
 }
 
-function BoxScore({ boxScore, sport, loading, error, onRetry }) {
+function BoxScore({ boxScore, sport, leagueKey, navigate, loading, error, onRetry }) {
   if (loading) {
     return <p className="box-status">Loading box score...</p>
   }
@@ -69,7 +88,7 @@ function BoxScore({ boxScore, sport, loading, error, onRetry }) {
         <div key={i} className="box-team">
           <h3 className="box-team-name">{team.name}</h3>
           {team.groups.map((group, j) => (
-            <StatGroup key={j} group={group} sport={sport} />
+            <StatGroup key={j} group={group} sport={sport} leagueKey={leagueKey} navigate={navigate} />
           ))}
         </div>
       ))}

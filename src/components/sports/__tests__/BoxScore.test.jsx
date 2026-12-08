@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import BoxScore from '../BoxScore.jsx'
 
@@ -126,5 +126,17 @@ describe('BoxScore', () => {
   it('shows an error state with a retry control', () => {
     render(<BoxScore boxScore={null} loading={false} error onRetry={noop} />)
     expect(screen.getByRole('button', { name: /retry/i })).toBeTruthy()
+  })
+
+  it('links players with an id to their page when the league is known', () => {
+    const navigate = vi.fn()
+    const box = structuredClone(BOX)
+    box.teams[0].groups[0].players.push({ id: '42409', name: 'Tarik Skubal', shortName: 'T. Skubal', position: 'P', stats: ['0', '0', '0'] })
+    render(<BoxScore boxScore={box} sport="baseball" leagueKey="mlb" navigate={navigate} />)
+    expect(screen.queryByRole('link', { name: 'D. Myers' })).toBeNull()
+    const link = screen.getByRole('link', { name: 'T. Skubal' })
+    expect(link.getAttribute('href')).toBe('/sports/players/mlb/42409')
+    fireEvent.click(link)
+    expect(navigate).toHaveBeenCalledWith('/sports/players/mlb/42409')
   })
 })
