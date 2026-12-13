@@ -107,3 +107,19 @@ export function fromFeed(feed, sport, teams) {
   }
   return { groups, plays }
 }
+
+const animates = (play) => play.kind !== 'substitution'
+
+// The replay steps over substitutions; `stepOf` sends each listed play to the
+// animated one it leads into, or the last one before it at the very end
+export function reel(plays) {
+  const steps = plays.flatMap((play, i) => (animates(play) ? [i] : []))
+  if (steps.length === 0) return { steps: plays.map((_, i) => i), stepOf: plays.map((_, i) => i) }
+  const stepOf = []
+  let step = 0
+  plays.forEach((_, i) => {
+    while (step < steps.length - 1 && steps[step] < i) step++
+    stepOf.push(step)
+  })
+  return { steps, stepOf }
+}

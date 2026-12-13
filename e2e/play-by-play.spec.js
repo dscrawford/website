@@ -189,4 +189,30 @@ test.describe('Play-by-play replay', () => {
     await expect.poll(() => pixelsNear(canvas, [0, 122, 51], 60)).toBeGreaterThan(100)
     expect(await pixelsNear(canvas, [0, 229, 255])).toBeGreaterThan(20)
   })
+
+  test('lists substitutions but the replay steps over them', async ({ page }) => {
+    const sub = (id, text) => play(id, text, { kind: 'substitution', side: 'away', spot: null, made: null, blocked: false, player: null })
+    const [rebound, layup] = PLAYS.groups[0].plays
+    const withSubs = { ...PLAYS, groups: [{ ...PLAYS.groups[0], plays: [rebound, sub('s1', 'Sam Hauser enters the game for Jaylen Brown'), sub('s2', 'Ausar Thompson enters the game for Ron Holland'), layup] }] }
+    await page.route('**/api/scores/nba/games/501', (route) => route.fulfill(ok({ ...BOX, plays: withSubs })))
+    await page.clock.install()
+    await page.goto('/sports/501?tab=plays')
+    await page.clock.pauseAt(new Date('2030-01-01T00:00:00Z'))
+
+    const replay = page.getByRole('region', { name: 'Play-by-play replay' })
+    const list = replay.getByRole('list', { name: 'Plays' })
+    const slider = replay.getByRole('slider', { name: 'Replay position' })
+    await expect(list.getByRole('button')).toHaveCount(4)
+    await expect(slider).toHaveAttribute('max', '1')
+
+    await list.getByRole('button', { name: /Sam Hauser enters/ }).click()
+    await expect(list.locator('[aria-current="true"]')).toContainText('driving layup')
+
+    await replay.getByRole('button', { name: 'Previous play' }).click()
+    await expect(list.locator('[aria-current="true"]')).toContainText('defensive rebound')
+    await replay.getByRole('button', { name: 'Play replay' }).click()
+    await page.clock.runFor(2500)
+    await expect(slider).toHaveValue('1')
+    await expect(list.locator('[aria-current="true"]')).toContainText('driving layup')
+  })
 })

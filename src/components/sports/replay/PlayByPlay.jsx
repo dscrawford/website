@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { sportConfig } from './surfaces.js'
-import { fromFeed } from './fromFeed.js'
+import { fromFeed, reel } from './fromFeed.js'
 import { frameAt, playDuration, scoreHold, SCORE_AT } from './frame.js'
 import { drawReplay } from './drawReplay.js'
 import { teamKits, kitSprite } from './kit.js'
@@ -115,7 +115,7 @@ const FILTERS = [
   { key: 'scoring', label: 'Scoring' },
 ]
 
-function PlayList({ plays, groups, index, onSelect, teams, scoringOnly }) {
+function PlayList({ plays, groups, current, onSelect, teams, scoringOnly }) {
   const listRef = useRef(null)
 
   // Keep the current play in view without scrolling the page
@@ -127,7 +127,7 @@ function PlayList({ plays, groups, index, onSelect, teams, scoringOnly }) {
     if (top < list.scrollTop || top + item.offsetHeight > list.scrollTop + list.clientHeight) {
       list.scrollTop = top - list.clientHeight / 2 + item.offsetHeight / 2
     }
-  }, [index, scoringOnly])
+  }, [current, scoringOnly])
 
   const rows = []
   let lastGroup = null
@@ -148,7 +148,7 @@ function PlayList({ plays, groups, index, onSelect, teams, scoringOnly }) {
         <button
           type="button"
           className={`pbp-play${play.scoring ? ' pbp-play--scoring' : ''}`}
-          aria-current={i === index ? 'true' : undefined}
+          aria-current={i === current ? 'true' : undefined}
           onClick={() => onSelect(i)}
         >
           <span className="pbp-clock">{play.clock ?? ''}</span>
@@ -176,7 +176,12 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
     () => ({ home: game?.homeTeam?.abbreviation ?? 'HOME', away: game?.awayTeam?.abbreviation ?? 'AWAY' }),
     [game?.homeTeam?.abbreviation, game?.awayTeam?.abbreviation]
   )
-  const { plays, groups } = useMemo(() => fromFeed(feed, sport, teams), [feed, sport, teams])
+  // the list shows every play; the replay runs on `plays`, substitutions left out
+  const { listed, groups, plays, steps, stepOf } = useMemo(() => {
+    const feedPlays = fromFeed(feed, sport, teams)
+    const { steps, stepOf } = reel(feedPlays.plays)
+    return { listed: feedPlays.plays, groups: feedPlays.groups, plays: steps.map((i) => feedPlays.plays[i]), steps, stepOf }
+  }, [feed, sport, teams])
   const [state, dispatch] = useReducer(replayReducer, plays.length, initialReplay)
   const [filter, setFilter] = useState('all')
   const logos = { home: game?.homeTeam?.logo, away: game?.awayTeam?.logo }
@@ -246,12 +251,12 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
         ))}
       </div>
       <PlayList
-        plays={plays}
+        plays={listed}
         groups={groups}
-        index={state.index}
+        current={steps[index]}
         teams={teams}
         scoringOnly={filter === 'scoring'}
-        onSelect={(i) => dispatch({ type: 'seek', index: i })}
+        onSelect={(i) => dispatch({ type: 'seek', index: stepOf[i] })}
       />
     </section>
   )

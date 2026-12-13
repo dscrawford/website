@@ -147,7 +147,8 @@ describe('basketballReplay', () => {
     expect(play('Shooting Foul').kind).toBe('foul')
     expect(play('End Period').kind).toBe('end-period')
     expect(play('OfficialTVTimeOut').kind).toBe('timeout')
-    expect(play('Substitution').kind).toBe('other')
+    expect(play('Substitution').kind).toBe('substitution')
+    expect(play('Jumpball').kind).toBe('other')
   })
 })
 
