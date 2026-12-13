@@ -28,6 +28,16 @@ describe('who has the ball', () => {
     expect(holdWeight(holders, 'qb', 0.7)).toBe(0)
     expect(holdWeight(holders, 'rb', 0.7)).toBe(0)
   })
+
+  it('spreads the swap over a throw when the holder says when it started', () => {
+    const thrown = [['qb', 0], ['wr1', 0.5, 0.2]]
+    expect(holdWeight(thrown, 'wr1', 0.2)).toBe(0)
+    expect(holdWeight(thrown, 'qb', 0.2)).toBe(1)
+    expect(holdWeight(thrown, 'wr1', 0.35)).toBeCloseTo(0.5)
+    expect(holdWeight(thrown, 'qb', 0.35)).toBeCloseTo(0.5)
+    expect(holdWeight(thrown, 'wr1', 0.5)).toBe(1)
+    expect(holdWeight(thrown, 'qb', 0.5)).toBe(0)
+  })
 })
 
 describe('football teams', () => {
@@ -43,13 +53,44 @@ describe('football teams', () => {
 
   it('draws the QB big until the catch, then the receiver', () => {
     const play = fb({ kind: 'pass', start: 20, end: 35 })
-    const thrown = frameAt('football', play, 0.4)
-    expect(big(thrown).map((p) => p.role)).toEqual(['qb'])
-    expect(thrown.players.filter((p) => p.size === SMALL.football)).toHaveLength(21)
+    const set = frameAt('football', play, 0.15)
+    expect(big(set).map((p) => p.role)).toEqual(['qb'])
+    expect(set.players.filter((p) => p.size === SMALL.football)).toHaveLength(21)
     const caught = frameAt('football', play, 0.8)
     expect(big(caught)).toEqual([caught.actor])
     expect(caught.actor.role).toMatch(/^wr/)
     expect(caught.actor.x).toBeCloseTo(yardToX(35))
+  })
+
+  it('shrinks the QB and grows the receiver while the pass is in the air', () => {
+    const play = fb({ kind: 'pass', start: 20, end: 35 })
+    const size = (t, role) => frameAt('football', play, t).players.find((p) => p.role === role).size
+    const receiver = frameAt('football', play, 0.8).actor.role
+    for (const t of [0.25, 0.35, 0.45]) {
+      expect(size(t, 'qb')).toBeLessThan(1)
+      expect(size(t, receiver)).toBeGreaterThan(SMALL.football)
+    }
+    expect(size(0.25, receiver)).toBeLessThan(size(0.45, receiver))
+    expect(size(0.25, 'qb')).toBeGreaterThan(size(0.45, 'qb'))
+    expect(size(0.55, receiver)).toBe(1)
+  })
+
+  it('grows the intended receiver on an incompletion', () => {
+    const play = fb({ kind: 'incomplete', start: 20, end: 35 })
+    const end = frameAt('football', play, 1)
+    expect(big(end)).toHaveLength(1)
+    expect(big(end)[0].role).toMatch(/^wr/)
+    const mid = frameAt('football', play, 0.4).players.find((p) => p.role === big(end)[0].role)
+    expect(mid.size).toBeGreaterThan(SMALL.football)
+    expect(mid.size).toBeLessThan(1)
+  })
+
+  it('grows the defender as the ball flies to him on an interception', () => {
+    const play = fb({ kind: 'interception', start: 20, end: 45 })
+    const picker = frameAt('football', play, 1).actor.role
+    const mid = frameAt('football', play, 0.4).players.find((p) => p.role === picker)
+    expect(mid.size).toBeGreaterThan(SMALL.football)
+    expect(mid.size).toBeLessThan(1)
   })
 
   it('hands an interception to the defender who catches it', () => {
@@ -114,6 +155,12 @@ describe('basketball teams', () => {
     const inAir = frameAt('basketball', play, 0.26)
     expect(inAir.ball).not.toBeNull()
     expect(inAir.ball.lift).toBeGreaterThan(0.1)
+    // the size swap rides the pass rather than snapping at the catch
+    const passer = inAir.players.find((p) => p.role === 'pg')
+    expect(passer.size).toBeLessThan(1)
+    expect(passer.size).toBeGreaterThan(SMALL.basketball)
+    expect(inAir.actor.size).toBeGreaterThan(SMALL.basketball)
+    expect(inAir.actor.size).toBeLessThan(1)
     const shot = frameAt('basketball', play, 0.5)
     expect(big(shot)).toEqual([shot.actor])
   })

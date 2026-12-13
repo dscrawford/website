@@ -16,21 +16,26 @@ const point = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) })
 
 export const other = (side) => (side === 'home' ? 'away' : 'home')
 
-/// The role holding the ball at t; `holders` is [[role, from], ...] in order
+/// The role holding the ball at t; `holders` is [[role, from, thrownAt?], ...] in order
 export function holderAt(holders, t) {
   let role = null
   for (const [r, from] of holders) if (t >= from) role = r
   return role
 }
 
-/// 0..1, how much `role` has the ball: it grows on a catch and shrinks on a throw
+/// 0..1, how much `role` has the ball: it grows on a catch and shrinks on a
+/// throw. A holder with `thrownAt` grows over the whole flight instead.
 export function holdWeight(holders, role, t) {
-  const rise = (from) => (from <= 0 ? 1 : smooth(clamp01((t - from) / FADE)))
+  const rise = ([, from, thrownAt]) => {
+    if (from <= 0) return 1
+    if (thrownAt != null && thrownAt < from) return smooth(clamp01((t - thrownAt) / (from - thrownAt)))
+    return smooth(clamp01((t - from) / FADE))
+  }
   let w = 0
-  holders.forEach(([r, from], i) => {
-    if (r !== role) return
+  holders.forEach((holder, i) => {
+    if (holder[0] !== role) return
     const next = holders[i + 1]
-    w = Math.max(w, rise(from) * (next ? 1 - rise(next[1]) : 1))
+    w = Math.max(w, rise(holder) * (next ? 1 - rise(next) : 1))
   })
   return w
 }

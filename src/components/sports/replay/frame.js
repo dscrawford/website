@@ -76,6 +76,9 @@ function footballTrail(play, s, actor, ball, dir) {
   return { from: { x: s.x, y: s.y }, to: { x, y: s.y } }
 }
 
+// the QB lets a pass go; the receiver grows from here to the catch
+const THROW = 0.2
+
 const LIVE_FOOTBALL = new Set(['run', 'pass', 'incomplete', 'sack', 'safety', 'interception', 'fumble', 'kickoff', 'punt', 'field-goal', 'extra-point', 'two-point', 'touchdown'])
 
 function pickSide(id) {
@@ -109,7 +112,7 @@ function footballFrame(play, t) {
   const passTo = (to, land = 0.55) => {
     const qb = home('qb')
     moves.qb = (tt) => ({ ...qb, pose: tt >= 0.1 && tt < land + 0.05 ? 'throw' : 'ready', flip })
-    ball = flight(t, 0.2, land, qb, to, 0.18)
+    ball = flight(t, THROW, land, qb, to, 0.18)
     if (land === 0.55 && t >= 0.55) ball = null
   }
   const handoff = (to, t1) => {
@@ -119,7 +122,7 @@ function footballFrame(play, t) {
   const pass = () => {
     passTo(e)
     moves[receiver] = runTo(home(receiver), e, 0.05, 0.55)
-    holders = [['qb', 0], [receiver, 0.55]]
+    holders = [['qb', 0], [receiver, 0.55, THROW]]
   }
   const short = { x: e.x - dir * 1.5 * YARD, y: e.y + 0.05 }
 
@@ -133,6 +136,7 @@ function footballFrame(play, t) {
     case 'incomplete':
       passTo(e, 0.6)
       moves[receiver] = runTo(home(receiver), short, 0.05, 0.6)
+      holders = [['qb', 0], [receiver, 0.6, THROW]]
       if (t > 0.6) pop = popup(FOOTBALL_POPUPS.incomplete, e, 'muted')
       break
     case 'sack':
@@ -150,7 +154,7 @@ function footballFrame(play, t) {
       moves[receiver] = runTo(home(receiver), short, 0.05, 0.55)
       const toBall = runTo(home(picker), e, 0.05, 0.55)
       moves[picker] = (tt) => (tt > 0.55 ? { ...e, pose: 'run', flip: !flip } : toBall(tt))
-      holders = [['qb', 0], [picker, 0.55]]
+      holders = [['qb', 0], [picker, 0.55, THROW]]
       if (t > 0.6) pop = popup(FOOTBALL_POPUPS.interception, e, 'alert')
       break
     }
@@ -377,7 +381,7 @@ function basketballFrame(play, t) {
     }
     if (passer) {
       moves[passer] = (tt) => ({ ...passerHome, pose: tt < PASS[0] ? 'dribble' : 'ready', flip })
-      holders = [[passer, 0], ['actor', PASS[1]]]
+      holders = [[passer, 0], ['actor', PASS[1], PASS[0]]]
       if (t >= PASS[0] && t < PASS[1]) {
         const k = phase(t, PASS[0], PASS[1])
         ball = { ...point(passerHome, toSpot(PASS[1]), k), lift: 0.12 + Math.sin(Math.PI * k) * 0.04 }
