@@ -164,6 +164,14 @@ function drawBanner(ctx, { banner, teams, colors, face, w, h }) {
   pixelText(ctx, banner.title, w / 2, y + bh * 0.4, { size: Math.round(bh * 0.26), color: '#ffd400' })
   const sub = [banner.player?.name, `+${banner.points}`].filter(Boolean).join('  ')
   pixelText(ctx, sub, w / 2, y + bh * 0.76, { size: Math.round(bh * 0.14), color: '#ffffff' })
+
+  // The new score opposite the face, away over home like the HUD
+  if (!banner.score) return
+  const size = Math.round(bh * 0.2)
+  ;['away', 'home'].forEach((side, i) => {
+    const text = `${teams[side]} ${banner.score[side]}`
+    pixelText(ctx, text, w * 0.88, y + bh * (0.32 + i * 0.36), { size, color: side === banner.side ? '#ffd400' : '#ffffff' })
+  })
 }
 
 /// Paints one replay frame onto a canvas sized to the surface art

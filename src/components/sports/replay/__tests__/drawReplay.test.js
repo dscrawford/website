@@ -88,6 +88,16 @@ describe('drawReplay', () => {
     expect(names(ctx)).toContain('arc')
   })
 
+  it("prints the new score on the banner, the scorer's line highlighted", () => {
+    const td = { ...run, kind: 'touchdown', via: 'run', end: 105, scoring: { points: 6 }, homeScore: 13, awayScore: 7 }
+    const ctx = draw('football', td, 1)
+    const lines = ctx.calls.filter((c) => c.fn === 'fillText' && /^(BUF|KC) \d+$/.test(c.args[0]))
+    expect(lines.map((c) => [c.args[0], c.fillStyle])).toEqual([
+      ['BUF 7', '#ffffff'],
+      ['KC 13', '#ffd400'],
+    ])
+  })
+
   it("puts the scorer's headshot, else the team logo, in the face icon", () => {
     const fg = { ...run, kind: 'field-goal', start: 75, end: 110, made: true, scoring: { points: 3 } }
     const logo = img(500, 500)

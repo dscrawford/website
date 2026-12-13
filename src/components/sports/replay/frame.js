@@ -20,11 +20,17 @@ function flight(t, t0, t1, from, to, height) {
   return arc(from, to, phase(t, t0, t1), height)
 }
 
-const SCORE_AT = 0.6
+export const SCORE_AT = 0.6
 
 function banner(play, t, title) {
   if (!play.scoring || t < SCORE_AT) return null
-  return { title, side: play.scorer ?? play.side, player: play.player ?? null, points: play.scoring.points }
+  return {
+    title,
+    side: play.scorer ?? play.side,
+    player: play.player ?? null,
+    points: play.scoring.points,
+    score: { home: play.homeScore ?? 0, away: play.awayScore ?? 0 },
+  }
 }
 
 const popup = (text, at, tone = 'info') => ({ text, x: at.x, y: at.y, tone })
@@ -267,4 +273,18 @@ export function playDuration(play) {
   if (play.scoring) return 3200
   if (play.kind === 'timeout' || play.kind === 'end-period') return 700
   return 1700
+}
+
+// Pause on the final frame after a score. Rarer scores get longer, and speed
+// only shortens it to a floor that is still readable.
+const SCORE_HOLDS = {
+  football: { base: 2500, min: 1800 },
+  baseball: { base: 2000, min: 1400 },
+  basketball: { base: 1000, min: 700 },
+}
+
+export function scoreHold(sport, play, speed) {
+  const hold = SCORE_HOLDS[sport]
+  if (!play?.scoring || !hold) return 0
+  return Math.max(hold.min, hold.base / speed)
 }
