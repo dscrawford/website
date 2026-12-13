@@ -38,9 +38,7 @@ export const SPORTS = Object.freeze({
       rimLift: 0.3,
       rimRadius: 13, // surface px
       netDepth: 0.07,
-      // The glass seen at an angle, in sprite pixels: a tall near edge and a
-      // short far edge. The team decal fills the `decal` fractions of it,
-      // above the shooter's square
+      // the angled glass in sprite px; the decal band sits above the shooter's square
       board: {
         near: { x: 99, top: 2, bottom: 61 },
         far: { x: 117, top: 15, bottom: 55 },

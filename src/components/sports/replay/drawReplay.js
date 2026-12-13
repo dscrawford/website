@@ -349,11 +349,8 @@ function decalColumn(cfg, g, u) {
   }
 }
 
-// The team decal on the glass: the logo cut into one-pixel columns, each
-// stretched to the board's slant (canvas has no perspective transform),
-// translucent so the shooter's square and the board show through. Drawn
-// outside the stanchion's mirror so the right hoop's logo still reads
-// left to right
+// Canvas has no perspective transform, so the logo goes on in 1px columns
+// stretched to the glass's slant; drawn unmirrored so both boards read L→R
 function drawBoardMark(ctx, cfg, g, mark) {
   if (!mark) return
   const a = decalColumn(cfg, g, 0)
