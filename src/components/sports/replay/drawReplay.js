@@ -177,9 +177,7 @@ function drawBanner(ctx, { banner, teams, colors, face, w, h, at }) {
 }
 
 // ---- standing hoop ---------------------------------------------------------
-// The court is seen from above but the hoop stands up: the rim is a flat
-// ellipse `rimLift` above its floor spot, the backboard art hangs behind it,
-// and the net is strings between three rings so it can stretch and sway.
+// Top-down court, upright hoop: the rim floats `rimLift` above its floor spot
 
 export const RIM_FRONT = '#ff6a1f'
 const RIM_BACK = '#a8401a'
