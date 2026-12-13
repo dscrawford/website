@@ -48,14 +48,15 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos }) {
   const prev = plays[state.index - 1] ?? null
   const surface = useImage(cfg.surface.src)
   const sprite = useImage(cfg.sprite.src)
+  const hoop = useImage(cfg.hoop?.src)
   const homeLogo = useImage(logos.home)
   const awayLogo = useImage(logos.away)
   const headshot = useImage(play?.player?.headshot)
   const colors = useMemo(() => teamColors(teams.home, teams.away), [teams.home, teams.away])
 
   const images = useMemo(
-    () => ({ surface, sprite, headshot, logos: { home: homeLogo, away: awayLogo } }),
-    [surface, sprite, headshot, homeLogo, awayLogo]
+    () => ({ surface, sprite, hoop, headshot, logos: { home: homeLogo, away: awayLogo } }),
+    [surface, sprite, hoop, headshot, homeLogo, awayLogo]
   )
 
   // Paused plays show their outcome; the clock replays them from the snap

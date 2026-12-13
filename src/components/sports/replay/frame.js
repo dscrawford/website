@@ -162,26 +162,121 @@ const SHOT_TITLES = {
   'free-throw': 'FREE THROW',
 }
 
+const HOOP = SPORTS.basketball.hoop
+const RIM = HOOP.rimLift
+const NET = HOOP.netDepth
+const RIM_R = HOOP.rimRadius / SPORTS.basketball.surface.width
+// The ball reaches the rim just before the score lands, so it is falling
+// through the net as the scoreboard ticks
+const RIM_AT = SCORE_AT - 0.04
+const RELEASE = 0.24 // over the shooter's head
+// Feet-off-the-floor height that puts a pose's hands (or ball) at the rim
+const handsAtRim = (pose) => {
+  const { actorHeight, reach, sprite } = SPORTS.basketball
+  return RIM - actorHeight * (1 - reach[pose] / sprite.frameHeight)
+}
+const SLAM = handsAtRim('dunk') + 0.03 // ball just over the rim
+const HANG = handsAtRim('celebrate') + 0.005
+const DIP = 0.012
+
+// How a struck net or board settles: a damped wobble from t0
+function ring(t, t0, freq, decay) {
+  const tau = t - t0
+  if (tau < 0) return 0
+  return Math.exp(-decay * tau) * Math.sin(2 * Math.PI * freq * tau)
+}
+
+// The hoop's spring state from its hits ({ at, net, board }); dip is rim bend
+function hoopState(side, hits, t, dip = 0) {
+  const state = { side, stretch: 0, sway: 0, shake: 0, dip }
+  for (const hit of hits) {
+    state.stretch += hit.net * ring(t, hit.at, 4, 8)
+    state.sway += hit.net * 0.5 * ring(t, hit.at, 6, 9)
+    state.shake += hit.board * ring(t, hit.at, 10, 12)
+  }
+  return state
+}
+
+// Through the net from rim height, onto the floor, one small bounce
+function dropThrough(t, t0, hoop, dir) {
+  const out = (k) => hoop.x - dir * 0.03 * k
+  if (t < t0 + 0.06) return { ...hoop, lift: lerp(RIM + 0.02, RIM - NET - 0.01, phase(t, t0, t0 + 0.06)) }
+  if (t < t0 + 0.2) {
+    const k = phase(t, t0 + 0.06, t0 + 0.2)
+    return { x: out(k * 0.5), y: hoop.y, lift: (RIM - NET - 0.01) * (1 - k * k) }
+  }
+  const k = phase(t, t0 + 0.2, t0 + 0.34)
+  return { x: out(0.5 + k * 0.5), y: hoop.y, lift: Math.sin(Math.PI * k) * 0.04 }
+}
+
+// Off the front of the rim and away onto the floor
+function rimOut(t, t0, hoop, dir) {
+  const front = { x: hoop.x - dir * RIM_R, y: hoop.y }
+  const away = { x: hoop.x - dir * 0.09, y: hoop.y + 0.08 }
+  const k = phase(t, t0, t0 + 0.24)
+  return { ...point(front, away, k), lift: lerp(RIM + 0.01, 0, k) + Math.sin(Math.PI * k) * 0.08 }
+}
+
+function shotBall(play, t, hoop, dir) {
+  if (t < 0.42) return null
+  if (play.blocked) {
+    const miss = { x: hoop.x - dir * 0.06, y: hoop.y + 0.1 }
+    const k = phase(t, 0.42, 0.75)
+    return { ...point(play.spot ?? hoop, miss, k), lift: lerp(RELEASE, 0, k) + Math.sin(Math.PI * k) * 0.15 }
+  }
+  if (t < RIM_AT) {
+    const target = play.made ? hoop : { x: hoop.x - dir * RIM_R, y: hoop.y }
+    const k = phase(t, 0.42, RIM_AT)
+    return { ...point(play.spot ?? hoop, target, k), lift: lerp(RELEASE, RIM + 0.02, k) + Math.sin(Math.PI * k) * 0.15 }
+  }
+  return play.made ? dropThrough(t, RIM_AT, hoop, dir) : rimOut(t, RIM_AT, hoop, dir)
+}
+
+function dunkFrame(play, t, { hoop, dir, flip, spot }) {
+  const under = { x: hoop.x - dir * (RIM_R + 0.012), y: hoop.y }
+  if (t < RIM_AT) {
+    const k = phase(t, 0.4, RIM_AT)
+    const actor = { ...point(spot, under, ease(k)), lift: SLAM * k + Math.sin(Math.PI * k) * 0.06, pose: 'dunk', flip }
+    return { actor, ball: null, hits: [], dip: 0 }
+  }
+  if (!play.made) {
+    const actor = { ...under, lift: SLAM * (1 - phase(t, RIM_AT, 0.7)), pose: t < 0.75 ? 'dunk' : 'ready', flip }
+    return { actor, ball: rimOut(t, RIM_AT, hoop, dir), hits: [{ at: RIM_AT, net: 0.3, board: 1.5 }], dip: 0 }
+  }
+  // Hang on the bent rim, let go, and let it spring back
+  const dip = t < 0.8 ? DIP * ease(phase(t, RIM_AT, RIM_AT + 0.04)) : DIP * Math.exp(-10 * (t - 0.8)) * Math.cos(2 * Math.PI * 5 * (t - 0.8))
+  const fall = phase(t, 0.8, 0.9)
+  const lift = t < 0.8 ? HANG - dip : (HANG - dip) * (1 - fall * fall)
+  return {
+    actor: { ...under, lift, pose: 'celebrate', flip },
+    ball: dropThrough(t, RIM_AT, hoop, dir),
+    hits: [{ at: RIM_AT, net: 1.8, board: 3 }],
+    dip,
+  }
+}
+
 function basketballFrame(play, t) {
   const dir = attackDir(play.side)
   const flip = dir < 0
   const hoop = hoopFor(play.side)
+  const side = dir > 0 ? 'right' : 'left'
   const spot = play.spot ?? { x: 0.5, y: 0.5 }
   let actor = { ...spot, pose: 'ready', flip }
   let ball = null
   let pop = null
+  let hits = []
+  let dip = 0
 
   if (play.kind in SHOT_TITLES) {
     const approach = play.kind === 'free-throw' ? spot : { x: spot.x - dir * 0.14, y: lerp(0.5, spot.y, 0.5) }
     if (t < 0.4) {
       actor = { ...point(approach, spot, ease(phase(t, 0, 0.4))), pose: play.kind === 'free-throw' ? 'ready' : 'dribble', flip }
     } else if (play.kind === 'dunk') {
-      actor = { ...point(spot, { x: hoop.x - dir * 0.03, y: hoop.y }, ease(phase(t, 0.4, 0.6))), pose: t > 0.8 && play.made ? 'celebrate' : 'dunk', flip }
+      ;({ actor, ball, hits, dip } = dunkFrame(play, t, { hoop, dir, flip, spot }))
     } else {
       actor = { ...spot, pose: t > 0.8 && play.made ? 'celebrate' : 'shoot', flip }
-      const miss = { x: hoop.x - dir * 0.06, y: hoop.y + 0.1 }
-      ball = flight(t, 0.42, 0.75, spot, play.made ? hoop : miss, 0.3)
-      if (ball) ball.lift += 0.12 // released from above the head
+      ball = shotBall(play, t, hoop, dir)
+      if (!play.blocked) hits = [play.made ? { at: RIM_AT + 0.01, net: 1, board: 1 } : { at: RIM_AT, net: 0.25, board: 0.8 }]
     }
     if (!play.made && t > 0.75) pop = popup(play.blocked ? 'BLOCKED!' : 'MISS', hoop, 'muted')
   } else if (play.kind === 'rebound') {
@@ -194,7 +289,14 @@ function basketballFrame(play, t) {
     if (t > 0.3) pop = popup('FOUL', spot, 'flag')
   }
 
-  return { actor, ball, popup: pop, banner: banner(play, t, SHOT_TITLES[play.kind] ?? 'BUCKET!'), markers: {} }
+  return {
+    actor,
+    ball,
+    popup: pop,
+    banner: banner(play, t, SHOT_TITLES[play.kind] ?? 'BUCKET!'),
+    markers: {},
+    hoop: hoopState(side, hits, t, dip),
+  }
 }
 
 // ---- baseball --------------------------------------------------------------

@@ -92,31 +92,97 @@ describe('frameAt: football', () => {
 describe('frameAt: basketball', () => {
   const bb = (over) => ({ id: '1', period: 1, clock: '5:00', side: 'home', text: '', scoring: null, spot: { x: 0.7, y: 0.4 }, ...over })
 
-  it('dribbles to the spot, shoots, and sinks it into the attacking hoop', () => {
+  const rim = SPORTS.basketball.hoop.rimLift
+
+  it('dribbles to the spot, shoots, and drops it through the attacking rim', () => {
     const three = bb({ kind: 'three', made: true, scoring: { points: 3 } })
     expect(frameAt('basketball', three, 0.1).actor.pose).toBe('dribble')
     expect(frameAt('basketball', three, 0.5).actor.pose).toBe('shoot')
+    // the ball crosses the rim at the moment the score lands
+    const through = frameAt('basketball', three, SCORE_AT)
+    expect(through.ball.x).toBeCloseTo(hoopFor('home').x)
+    expect(through.ball.lift).toBeLessThan(rim)
+    expect(through.ball.lift).toBeGreaterThan(rim - SPORTS.basketball.hoop.netDepth - 0.02)
     const end = frameAt('basketball', three, 1)
-    expect(end.ball).toMatchObject(hoopFor('home'))
+    expect(end.ball.x).toBeCloseTo(hoopFor('home').x, 1)
+    expect(end.ball.lift).toBeCloseTo(0)
     expect(end.actor.pose).toBe('celebrate')
     expect(end.banner.title).toBe('3-POINTER!')
   })
 
-  it('misses, blocks and free throws', () => {
-    const miss = frameAt('basketball', bb({ kind: 'jumper', made: false }), 1)
+  it('arcs the shot above the rim before it drops', () => {
+    const three = bb({ kind: 'three', made: true, scoring: { points: 3 } })
+    const peak = Math.max(...[0.45, 0.5, 0.55].map((t) => frameAt('basketball', three, t).ball.lift))
+    expect(peak).toBeGreaterThan(rim + 0.05)
+  })
+
+  it('swishes the net and nudges the board on a make', () => {
+    const three = bb({ kind: 'three', made: true, scoring: { points: 3 } })
+    const before = frameAt('basketball', three, 0.5).hoop
+    expect(before).toMatchObject({ side: 'right', stretch: 0, sway: 0, shake: 0, dip: 0 })
+    const swish = [0.6, 0.62, 0.64, 0.66, 0.7].map((t) => frameAt('basketball', three, t).hoop)
+    expect(Math.max(...swish.map((h) => h.stretch))).toBeGreaterThan(0.4)
+    expect(swish.some((h) => h.shake !== 0)).toBe(true)
+    // it settles by the end of the play
+    expect(Math.abs(frameAt('basketball', three, 1).hoop.stretch)).toBeLessThan(0.05)
+  })
+
+  it('rims out a miss: clank, bounce away, a small jiggle', () => {
+    const jumper = bb({ kind: 'jumper', made: false })
+    const clank = frameAt('basketball', jumper, 0.57)
+    expect(clank.ball.lift).toBeCloseTo(rim, 1)
+    const jiggle = Math.max(...[0.58, 0.6, 0.62].map((t) => Math.abs(frameAt('basketball', jumper, t).hoop.stretch)))
+    expect(jiggle).toBeGreaterThan(0)
+    expect(jiggle).toBeLessThan(0.4)
+    const miss = frameAt('basketball', jumper, 1)
     expect(miss.popup.text).toBe('MISS')
     expect(miss.ball.x).not.toBeCloseTo(hoopFor('home').x)
-    expect(frameAt('basketball', bb({ kind: 'layup', made: false, blocked: true }), 1).popup.text).toBe('BLOCKED!')
+    expect(miss.ball.lift).toBeCloseTo(0)
+  })
+
+  it('blocks never reach the rim, and free throws start set', () => {
+    const blocked = bb({ kind: 'layup', made: false, blocked: true })
+    expect(frameAt('basketball', blocked, 1).popup.text).toBe('BLOCKED!')
+    expect([0.5, 0.6, 0.7].every((t) => frameAt('basketball', blocked, t).hoop.stretch === 0)).toBe(true)
     expect(frameAt('basketball', bb({ kind: 'free-throw', made: true, scoring: { points: 1 } }), 0.1).actor.pose).toBe('ready')
   })
 
-  it('flies a dunk to the rim', () => {
+  it('throws down a dunk, hangs on the bent rim, then drops', () => {
     const dunk = bb({ side: 'away', spot: { x: 0.1, y: 0.5 }, kind: 'dunk', made: true, scoring: { points: 2 } })
-    const end = frameAt('basketball', dunk, 0.7)
-    expect(end.actor.pose).toBe('dunk')
-    expect(end.actor.flip).toBe(true)
-    expect(end.actor.x).toBeCloseTo(hoopFor('away').x + 0.03)
-    expect(frameAt('basketball', dunk, 1).banner.title).toBe('SLAM DUNK!')
+    const rise = frameAt('basketball', dunk, 0.5)
+    expect(rise.actor).toMatchObject({ pose: 'dunk', flip: true })
+    expect(rise.actor.lift).toBeGreaterThan(0)
+    expect(rise.ball).toBeNull() // still in the sprite's hand
+    const hang = frameAt('basketball', dunk, 0.7)
+    expect(hang.actor.pose).toBe('celebrate')
+    expect(hang.actor.lift).toBeGreaterThan(0)
+    expect(hang.actor.x).toBeGreaterThan(hoopFor('away').x)
+    expect(hang.hoop).toMatchObject({ side: 'left' })
+    expect(hang.hoop.dip).toBeGreaterThan(0)
+    expect(hang.ball.lift).toBeLessThan(rim)
+    // the fists of the arms-up pose are at the rim, give or take the bend
+    const { actorHeight, reach, sprite } = SPORTS.basketball
+    const fists = hang.actor.lift + actorHeight * (1 - reach.celebrate / sprite.frameHeight)
+    expect(Math.abs(fists - (rim - hang.hoop.dip))).toBeLessThan(0.02)
+    // a dunk snaps the net and rattles the board harder than a jumper
+    const peak = (play, key) => Math.max(...[0.58, 0.6, 0.62, 0.64].map((t) => Math.abs(frameAt('basketball', play, t).hoop[key])))
+    const jumper = bb({ kind: 'jumper', made: true, scoring: { points: 2 } })
+    expect(peak(dunk, 'stretch')).toBeGreaterThan(peak(jumper, 'stretch'))
+    expect(peak(dunk, 'shake')).toBeGreaterThan(peak(jumper, 'shake'))
+    const end = frameAt('basketball', dunk, 1)
+    expect(end.actor.lift).toBeCloseTo(0)
+    expect(end.banner.title).toBe('SLAM DUNK!')
+  })
+
+  it('rims out a missed dunk without the hang', () => {
+    const dunk = bb({ kind: 'dunk', made: false })
+    expect(frameAt('basketball', dunk, 0.7).actor.pose).toBe('dunk')
+    expect(frameAt('basketball', dunk, 0.7).hoop.dip).toBe(0)
+    expect(frameAt('basketball', dunk, 1).ball.x).not.toBeCloseTo(hoopFor('home').x)
+  })
+
+  it('leaves the hoop at rest for plays that never reach it', () => {
+    expect(frameAt('basketball', bb({ kind: 'turnover' }), 0.6).hoop).toEqual({ side: 'right', stretch: 0, sway: 0, shake: 0, dip: 0 })
   })
 
   it('labels rebounds, turnovers and fouls', () => {

@@ -70,10 +70,11 @@ test.describe('Play-by-play replay', () => {
     await expect(page.getByText('J. Tatum')).toHaveCount(0)
 
     const replay = page.getByRole('region', { name: 'Play-by-play replay' })
-    // The court art is painted (same-origin, so the canvas is readable)
+    // The court art is painted (same-origin, so the canvas is readable); the
+    // top margin, since a basket's score banner sits along the bottom
     const canvas = replay.locator('canvas')
     await expect
-      .poll(() => canvas.evaluate((c) => c.getContext('2d').getImageData(c.width / 2, c.height - 30, 1, 1).data[0]))
+      .poll(() => canvas.evaluate((c) => c.getContext('2d').getImageData(c.width / 2, 10, 1, 1).data[0]))
       .toBeGreaterThan(150)
 
     const list = replay.getByRole('list', { name: 'Plays' })
@@ -113,6 +114,37 @@ test.describe('Play-by-play replay', () => {
 
     await page.clock.runFor(400)
     await expect(slider).toHaveValue('2')
+  })
+
+  // Lowest near-white (net) pixel under a rim, or -1; rims stand 30% of the
+  // court height above their floor spots at x 6.2% / 93.8%
+  const netBottom = (canvas, side) =>
+    canvas.evaluate((c, side) => {
+      const cx = Math.round(c.width * (side === 'left' ? 0.062 : 0.938))
+      const top = Math.round(c.height * 0.18)
+      const data = c.getContext('2d').getImageData(cx - 12, top, 24, Math.round(c.height * 0.15)).data
+      let low = -1
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] > 225 && data[i + 1] > 225 && data[i + 2] > 225) low = Math.max(low, Math.floor(i / 4 / 24))
+      }
+      return low
+    }, side)
+
+  test('stands a hoop with a net at each end, and the net swishes on a make', async ({ page }) => {
+    await page.clock.install()
+    await page.goto('/sports/501?tab=plays')
+    await page.clock.pauseAt(new Date('2030-01-01T00:00:00Z'))
+    const replay = page.getByRole('region', { name: 'Play-by-play replay' })
+    const canvas = replay.locator('canvas')
+    await expect.poll(() => netBottom(canvas, 'left')).toBeGreaterThan(0)
+    const rest = await netBottom(canvas, 'right')
+    expect(rest).toBeGreaterThan(0)
+
+    // DET's layup drops through the right rim; mid-swish the net hangs lower
+    await replay.getByRole('list', { name: 'Plays' }).getByRole('button', { name: /driving layup/ }).click()
+    await replay.getByRole('button', { name: 'Play replay' }).click()
+    await page.clock.runFor(2000)
+    await expect.poll(() => netBottom(canvas, 'right')).toBeGreaterThan(rest + 3)
   })
 
   test('play runs the game forward and pause stops it', async ({ page }) => {

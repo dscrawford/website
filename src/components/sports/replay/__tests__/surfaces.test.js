@@ -29,4 +29,12 @@ describe('replay surfaces', () => {
     expect(hoopFor('home').x).toBeGreaterThan(0.5)
     expect(hoopFor('away').x).toBeLessThan(0.5)
   })
+
+  it('describes the standing hoop art and its rim mount', () => {
+    const { hoop } = SPORTS.basketball
+    expect(hoop.src).toMatch(/hoop-stanchion\.png$/)
+    expect(hoop.mount.x).toBeLessThanOrEqual(hoop.width)
+    expect(hoop.mount.y).toBeLessThan(hoop.height)
+    expect(hoop.rimLift).toBeGreaterThan(SPORTS.basketball.actorHeight)
+  })
 })

@@ -16,7 +16,24 @@ export const SPORTS = Object.freeze({
     surface: { src: `${BASE}/basketball-court.webp`, width: 800, height: 447 },
     sprite: { src: `${BASE}/basketball-player.png`, frameWidth: 56, frameHeight: 96, poses: ['ready', 'dribble', 'shoot', 'dunk', 'celebrate'] },
     actorHeight: 0.26,
+    // top of the raised hands (or ball) in each pose's frame, px from the top
+    reach: { dunk: 2, celebrate: 21 },
+    // the hoops stand in the top half, so the score banner goes below them
+    banner: 'bottom',
+    // Floor spot under each rim; the court is seen from above, so a raised
+    // rim is drawn `rimLift` surface heights up the screen from it
     hoops: { left: { x: 0.062, y: 0.5 }, right: { x: 0.938, y: 0.5 } },
+    hoop: {
+      // base, pole and backboard, drawn board-on-the-right (the left hoop)
+      src: `${BASE}/hoop-stanchion.png`,
+      width: 119,
+      height: 160,
+      // where the rim bolts to the board face, in sprite pixels
+      mount: { x: 117, y: 58 },
+      rimLift: 0.3,
+      rimRadius: 13, // surface px
+      netDepth: 0.07,
+    },
   },
   baseball: {
     surface: { src: `${BASE}/baseball-field.webp`, width: 640, height: 478 },
