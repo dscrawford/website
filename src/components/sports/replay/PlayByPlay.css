@@ -16,7 +16,8 @@
   display: block;
   width: 100%;
   height: auto;
-  image-rendering: pixelated;
+  /* drawn at 3x with the art kept blocky, so a smooth downscale suits it */
+  image-rendering: auto;
 }
 
 .pbp-hud {

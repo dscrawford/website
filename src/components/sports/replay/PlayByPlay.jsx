@@ -7,6 +7,10 @@ import { teamKits, kitSprite } from './kit.js'
 import { replayReducer, initialReplay, SPEEDS } from './replayState.js'
 import './PlayByPlay.css'
 
+// Canvas pixels per surface pixel: the pixel art scales up cleanly and the
+// headshots get enough pixels to stay sharp when the canvas is stretched
+const RES = 3
+
 function useImage(src) {
   const [loaded, setLoaded] = useState(null)
   useEffect(() => {
@@ -70,7 +74,7 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
   // Paused plays show their outcome; the clock replays them from the snap
   useEffect(() => {
     const ctx = canvasRef.current?.getContext?.('2d')
-    const draw = (t) => drawReplay(ctx, { sport, cfg, images, frame: frameAt(sport, play, t, prev), side: play?.side, teams, colors, kits })
+    const draw = (t) => drawReplay(ctx, { sport, cfg, images, frame: frameAt(sport, play, t, prev), side: play?.side, teams, colors, kits, scale: RES })
     if (!state.playing || prefersReducedMotion()) {
       draw(1)
       if (!state.playing) return undefined
@@ -102,8 +106,8 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
     <canvas
       ref={canvasRef}
       className="pbp-canvas"
-      width={cfg.surface.width}
-      height={cfg.surface.height}
+      width={cfg.surface.width * RES}
+      height={cfg.surface.height * RES}
       role="img"
       aria-label={play ? `Replay: ${play.text}` : 'Replay'}
     />

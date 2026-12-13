@@ -15,6 +15,19 @@ describe('replay surfaces', () => {
     expect(poseIndex('hockey', 'ready')).toBe(0)
   })
 
+  it("marks every pose's head inside its sprite frame", () => {
+    for (const { sprite, heads } of Object.values(SPORTS)) {
+      expect(Object.keys(heads).sort()).toEqual([...sprite.poses].sort())
+      for (const [x, y] of Object.values(heads)) {
+        expect(x).toBeGreaterThan(0)
+        expect(x).toBeLessThan(sprite.frameWidth)
+        // heads sit in the top half of the 96px frame
+        expect(y).toBeGreaterThan(0)
+        expect(y).toBeLessThan(sprite.frameHeight / 2)
+      }
+    }
+  })
+
   it('maps yard lines between the goal lines and clamps past the end zones', () => {
     const [a, b] = SPORTS.football.goalLines
     expect(yardToX(0)).toBeCloseTo(a)

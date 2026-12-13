@@ -3,10 +3,12 @@
 const BASE = '/sports-replay'
 
 // Pose order matches each strip left to right
+// `heads`: centre of the head in each pose, sprite px from the frame's top-left
 export const SPORTS = Object.freeze({
   football: {
     surface: { src: `${BASE}/football-field.webp`, width: 960, height: 407 },
     sprite: { src: `${BASE}/football-player.png`, kit: `${BASE}/football-player-kit.png`, frameWidth: 73, frameHeight: 96, poses: ['ready', 'run', 'kick', 'throw', 'celebrate'] },
+    heads: { ready: [43, 24], run: [50, 22], kick: [27, 20], throw: [28, 21], celebrate: [33, 19] },
     actorHeight: 0.24,
     // middle of the chest in each pose's frame, px; the scorer's number goes here
     chest: { ready: [37, 37], run: [45, 37], kick: [23, 34], throw: [30, 37], celebrate: [33, 36] },
@@ -19,6 +21,7 @@ export const SPORTS = Object.freeze({
   basketball: {
     surface: { src: `${BASE}/basketball-court.webp`, width: 800, height: 447 },
     sprite: { src: `${BASE}/basketball-player.png`, kit: `${BASE}/basketball-player-kit.png`, frameWidth: 56, frameHeight: 96, poses: ['ready', 'dribble', 'shoot', 'dunk', 'celebrate'] },
+    heads: { ready: [32, 38], dribble: [36, 38], shoot: [26, 23], dunk: [32, 24], celebrate: [27, 36] },
     actorHeight: 0.26,
     chest: { ready: [30, 49], dribble: [34, 49], shoot: [28, 37], dunk: [34, 35], celebrate: [28, 47] },
     // top of the raised hands (or ball) in each pose's frame, px from the top
@@ -49,6 +52,7 @@ export const SPORTS = Object.freeze({
   baseball: {
     surface: { src: `${BASE}/baseball-field.webp`, width: 640, height: 478 },
     sprite: { src: `${BASE}/baseball-player.png`, kit: `${BASE}/baseball-player-kit.png`, frameWidth: 75, frameHeight: 96, poses: ['stance', 'swing', 'run', 'pitch', 'celebrate'] },
+    heads: { stance: [37, 23], swing: [20, 23], run: [48, 27], pitch: [49, 26], celebrate: [36, 22] },
     actorHeight: 0.17,
     chest: { stance: [36, 39], swing: [18, 38], run: [41, 41], pitch: [44, 41], celebrate: [36, 35] },
     // home, first, second, third

@@ -63,6 +63,12 @@ describe('PlayByPlay', () => {
       due.forEach((cb) => cb(now))
     })
 
+  it('backs the canvas with 3x the surface pixels so photos stay sharp', () => {
+    const { container } = renderPbp()
+    const canvas = container.querySelector('canvas')
+    expect([canvas.width, canvas.height]).toEqual([960 * 3, 407 * 3])
+  })
+
   it('lists every play under its drive, opening on the last one', () => {
     renderPbp()
     const list = screen.getByRole('list', { name: 'Plays' })

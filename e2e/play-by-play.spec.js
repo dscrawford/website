@@ -118,6 +118,36 @@ test.describe('Play-by-play replay', () => {
     await expect(slider).toHaveValue('2')
   })
 
+  test("puts the scorer's headshot on the player sprite once the basket lands", async ({ page }) => {
+    // a same-origin, flat-blue "photo" so the canvas stays readable and the
+    // face is easy to find in its pixels
+    await page.route('**/e2e-headshot.svg', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="350" height="254"><rect width="350" height="254" fill="#0000ff"/></svg>',
+      })
+    )
+    const [rebound, layup, miss] = PLAYS.groups[0].plays
+    const withFace = { ...layup, replay: { ...layup.replay, player: { name: 'Cade Cunningham', headshot: '/e2e-headshot.svg' } } }
+    const plays = { groups: [{ ...PLAYS.groups[0], plays: [rebound, withFace, miss] }, PLAYS.groups[1]] }
+    await page.route('**/api/scores/nba/games/501', (route) => route.fulfill(ok({ ...BOX, plays })))
+
+    await page.goto('/sports/501?tab=plays')
+    const replay = page.getByRole('region', { name: 'Play-by-play replay' })
+    await replay.getByRole('list', { name: 'Plays' }).getByRole('button', { name: /driving layup/ }).click()
+    const canvas = replay.locator('canvas')
+    // blue pixels above the bottom score banner can only be the big head
+    const blueAboveBanner = () =>
+      canvas.evaluate((c) => {
+        const { data } = c.getContext('2d').getImageData(0, 0, c.width, Math.round(c.height * 0.7))
+        let n = 0
+        for (let i = 0; i < data.length; i += 4) if (data[i] < 40 && data[i + 1] < 40 && data[i + 2] > 200) n++
+        return n
+      })
+    await expect.poll(blueAboveBanner).toBeGreaterThan(200)
+    expect(await canvas.evaluate((c) => [c.width, c.height])).toEqual([2400, 1341])
+  })
+
   // Lowest near-white (net) pixel under a rim, or -1; rims stand 30% of the
   // court height above their floor spots at x 6.2% / 93.8%
   const netBottom = (canvas, side) =>
