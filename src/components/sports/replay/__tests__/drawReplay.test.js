@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { drawReplay, teamColors } from '../drawReplay.js'
+import { drawReplay, teamColors, RIM_FRONT, NET_FRONT } from '../drawReplay.js'
 import { SPORTS } from '../surfaces.js'
-import { frameAt } from '../frame.js'
+import { frameAt, SCORE_AT } from '../frame.js'
 
 // Records every canvas call (and the style in force) so a frame's drawing
 // can be asserted without a real canvas
@@ -12,7 +12,7 @@ function fakeCtx() {
     get(target, key) {
       if (key === 'calls') return calls
       if (key in target) return target[key]
-      return (...args) => calls.push({ fn: key, args, fillStyle: target.fillStyle })
+      return (...args) => calls.push({ fn: key, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle })
     },
     set(target, key, value) {
       target[key] = value
@@ -112,6 +112,64 @@ describe('drawReplay', () => {
   it('draws a ball in flight with its shadow', () => {
     const ctx = draw('basketball', { id: '1', side: 'home', kind: 'three', spot: { x: 0.7, y: 0.4 }, made: false }, 0.6)
     expect(ctx.calls.filter((c) => c.fn === 'ellipse').length).toBeGreaterThanOrEqual(3)
+  })
+
+  describe('standing hoops', () => {
+    const bb = (over) => ({ id: '1', side: 'home', kind: 'three', spot: { x: 0.7, y: 0.4 }, made: true, scoring: { points: 3 }, ...over })
+    const hoopArt = img(119, 160)
+    const W = SPORTS.basketball.surface.width
+    const H = SPORTS.basketball.surface.height
+    // lowest net point drawn right of center (the home hoop)
+    const netBottom = (ctx) =>
+      Math.max(...ctx.calls.filter((c) => c.fn === 'lineTo' && c.strokeStyle === NET_FRONT && c.args[0] > W / 2).map((c) => c.args[1]))
+
+    it('stands the backboard art at both ends, mirrored for the right', () => {
+      const ctx = draw('basketball', bb(), 0, { hoop: hoopArt })
+      expect(ctx.calls.filter((c) => c.fn === 'drawImage' && c.args[0] === hoopArt)).toHaveLength(2)
+      expect(ctx.calls.some((c) => c.fn === 'scale' && c.args[0] === -1)).toBe(true)
+    })
+
+    it('draws the hoops before any play is picked, and plain shapes while art loads', () => {
+      const ctx = fakeCtx()
+      drawReplay(ctx, { sport: 'basketball', cfg: SPORTS.basketball, images: {}, frame: null, teams, colors })
+      expect(ctx.calls.filter((c) => c.fn === 'stroke' && c.strokeStyle === RIM_FRONT)).toHaveLength(2)
+      expect(names(ctx)).not.toContain('drawImage')
+    })
+
+    it('puts the rim up at rim height, not on the floor', () => {
+      const ctx = draw('basketball', bb(), 0)
+      const rim = ctx.calls.filter((c) => c.fn === 'lineTo' && c.strokeStyle === RIM_FRONT)
+      const floor = SPORTS.basketball.hoops.right.y * H
+      expect(rim.length).toBeGreaterThan(0)
+      expect(Math.max(...rim.map((c) => floor - c.args[1]))).toBeGreaterThan(SPORTS.basketball.hoop.rimLift * H * 0.8)
+    })
+
+    it('draws the ball between the back and front of the rim as it drops through', () => {
+      const ctx = draw('basketball', bb(), SCORE_AT)
+      const ball = ctx.calls.findIndex((c) => c.fn === 'fill' && c.fillStyle === '#f07c1e')
+      const fronts = ctx.calls.map((c, i) => (c.fn === 'stroke' && c.strokeStyle === RIM_FRONT ? i : -1)).filter((i) => i >= 0)
+      expect(ball).toBeGreaterThan(-1)
+      expect(fronts.some((i) => i > ball)).toBe(true)
+    })
+
+    it('stretches the net down when the ball swishes through', () => {
+      const rest = netBottom(draw('basketball', bb(), 0.5))
+      const swish = Math.max(...[0.6, 0.62, 0.64].map((t) => netBottom(draw('basketball', bb(), t))))
+      expect(swish).toBeGreaterThan(rest + 3)
+    })
+
+    it('drops the score banner below the hoops so the swish stays in view', () => {
+      const bannerY = (sport, play) => draw(sport, play, 1).calls.find((c) => c.fn === 'fillRect' && c.fillStyle === 'rgba(10, 10, 26, 0.82)').args[1]
+      expect(bannerY('basketball', bb())).toBeGreaterThan(H / 2)
+      const fg = { id: '1', side: 'home', kind: 'field-goal', start: 75, end: 110, made: true, scoring: { points: 3 } }
+      expect(bannerY('football', fg)).toBeLessThan(SPORTS.football.surface.height / 2)
+    })
+
+    it('lifts the dunker off the floor while the ring stays down', () => {
+      const dunk = bb({ kind: 'dunk', spot: { x: 0.8, y: 0.5 }, scoring: { points: 2 } })
+      const y = (t) => draw('basketball', dunk, t, { sprite: img(280, 96) }).calls.find((c) => c.fn === 'translate').args[1]
+      expect(y(0.7)).toBeLessThan(y(1) - 5)
+    })
   })
 
   it('lights up occupied bases', () => {

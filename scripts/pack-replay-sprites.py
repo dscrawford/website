@@ -34,6 +34,8 @@ def frames(arr, want):
 
 meta = {}
 for name in ["football-player", "basketball-player", "baseball-player"]:
+    if not (SRC / f"{name}.png").exists():
+        continue
     arr = key_magenta(Image.open(SRC / f"{name}.png"))
     boxes = frames(arr, 5)
     assert len(boxes) == 5, (name, len(boxes))
@@ -54,10 +56,39 @@ for name in ["football-player", "basketball-player", "baseball-player"]:
     strip.save(OUT / f"{name}.png", optimize=True)
     meta[name] = {"frameWidth": fw, "frameHeight": FRAME_H, "frames": 5}
 
+
+def erase_flat_hoops(img):
+    """Paint out the top-down backboard and rim; the standing hoop is drawn over them."""
+    a = np.array(img).astype(int)
+    w = a.shape[1]
+    # boxes measured on the 800px court: backboard, arm and rim inside each paint
+    for x0, x1 in [(28, 86), (w - 86, w - 28)]:
+        a[178:270, x0:x1] = np.median(a[178:270, x0:x1].reshape(-1, 3), axis=0)
+    # the arm crossed the baseline: copy clean baseline rows over it
+    for x0, x1 in [(18, 28), (w - 28, w - 18)]:
+        a[218:246, x0:x1] = a[190:218, x0:x1]
+    return Image.fromarray(a.astype(np.uint8))
+
+
 for name, width in [("football-field", 960), ("basketball-court", 800), ("baseball-field", 640)]:
+    if not (SRC / f"{name}.png").exists():
+        continue
     img = Image.open(SRC / f"{name}.png").convert("RGB")
     h = int(round(img.height * width / img.width))
-    img.resize((width, h), Image.NEAREST).save(OUT / f"{name}.webp", quality=82, method=6)
+    img = img.resize((width, h), Image.NEAREST)
+    if name == "basketball-court":
+        img = erase_flat_hoops(img)
+    img.save(OUT / f"{name}.webp", quality=82, method=6)
     meta[name] = {"width": width, "height": h}
+
+# Standing hoop (base, pole, backboard; rim and net are drawn live), board on the right
+PROP_H = 160
+if (SRC / "hoop-stanchion.png").exists():
+    arr = key_magenta(Image.open(SRC / "hoop-stanchion.png"))
+    ys, xs = np.nonzero(arr[..., 3])
+    crop = Image.fromarray(arr[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1])
+    w = int(round(crop.width * PROP_H / crop.height))
+    crop.resize((w, PROP_H), Image.NEAREST).save(OUT / "hoop-stanchion.png", optimize=True)
+    meta["hoop-stanchion"] = {"width": w, "height": PROP_H}
 
 print(json.dumps(meta, indent=1))

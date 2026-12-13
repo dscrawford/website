@@ -19,7 +19,7 @@ export function teamColors(home, away) {
 
 const BALLS = {
   football: { color: '#8b4a1f', rx: 5, ry: 3.5 },
-  basketball: { color: '#f07c1e', rx: 5, ry: 5 },
+  basketball: { color: '#f07c1e', rx: 6, ry: 6 },
   baseball: { color: '#ffffff', rx: 3.5, ry: 3.5 },
 }
 
@@ -65,6 +65,8 @@ function drawActor(ctx, { cfg, sport, sprite, frame, color, w, h }) {
   const dh = Math.round(fh * scale)
   const x = Math.round(actor.x * w)
   const y = Math.round(actor.y * h)
+  // off the floor (a dunk), the ring stays down as a shadow
+  const top = y - dh - Math.round((actor.lift ?? 0) * h)
 
   // Team-colored ring under the feet says whose play it is
   ctx.fillStyle = color
@@ -76,11 +78,11 @@ function drawActor(ctx, { cfg, sport, sprite, frame, color, w, h }) {
 
   if (!ready(sprite)) {
     ctx.fillStyle = color
-    ctx.fillRect(x - 6, y - dh, 12, dh)
+    ctx.fillRect(x - 6, top, 12, dh)
     return
   }
   ctx.save()
-  ctx.translate(x, y - dh)
+  ctx.translate(x, top)
   if (actor.flip) ctx.scale(-1, 1)
   ctx.drawImage(sprite, poseIndex(sport, actor.pose) * fw, 0, fw, fh, -dw / 2, 0, dw, dh)
   ctx.restore()
@@ -146,11 +148,11 @@ function drawFace(ctx, { x, y, r, color, face, abbreviation }) {
   ctx.restore()
 }
 
-function drawBanner(ctx, { banner, teams, colors, face, w, h }) {
+function drawBanner(ctx, { banner, teams, colors, face, w, h, at }) {
   if (!banner) return
   const color = colors[banner.side]
   const bh = Math.round(h * 0.2)
-  const y = Math.round(h * 0.04)
+  const y = at === 'bottom' ? h - bh - Math.round(h * 0.04) : Math.round(h * 0.04)
   ctx.fillStyle = 'rgba(10, 10, 26, 0.82)'
   ctx.fillRect(0, y, w, bh)
   ctx.fillStyle = color
@@ -174,6 +176,116 @@ function drawBanner(ctx, { banner, teams, colors, face, w, h }) {
   })
 }
 
+// ---- standing hoop ---------------------------------------------------------
+// Top-down court, upright hoop: the rim floats `rimLift` above its floor spot
+
+export const RIM_FRONT = '#ff6a1f'
+const RIM_BACK = '#a8401a'
+export const NET_FRONT = '#f4f4f8'
+const NET_BACK = '#8d90a3'
+const NET_STRINGS = 10
+
+function hoopGeometry(cfg, side, state, w, h) {
+  const { hoop } = cfg
+  const spot = cfg.hoops[side]
+  const shake = state?.shake ?? 0
+  const r = hoop.rimRadius
+  const cy = spot.y * h - hoop.rimLift * h
+  return {
+    face: side === 'left' ? 1 : -1, // the rim reaches toward center court
+    cx: spot.x * w + shake,
+    cy: cy - Math.abs(shake) * 0.3,
+    floor: spot.y * h,
+    r,
+    ry: r * 0.38,
+    scale: (hoop.rimLift * h) / (hoop.height - hoop.mount.y),
+    dip: (state?.dip ?? 0) * h,
+    depth: hoop.netDepth * h * Math.max(0.35, 1 + 0.6 * (state?.stretch ?? 0)),
+    squeeze: 1 - 0.3 * Math.max(0, state?.stretch ?? 0),
+    sway: (state?.sway ?? 0) * r,
+  }
+}
+
+// A point on the ring `f` of the way down the net (0 = the rim itself). The
+// rim bends down away from the board when a dunker hangs on it
+function netPoint(g, theta, f) {
+  const radius = g.r * (1 - 0.42 * f) * (f > 0 ? g.squeeze : 1)
+  const bend = (g.dip * (1 + g.face * Math.cos(theta))) / 2
+  return {
+    x: g.cx + g.sway * f * f + radius * Math.cos(theta),
+    y: g.cy + g.depth * f + g.ry * (1 - 0.3 * f) * Math.sin(theta) + bend * (1 - f * 0.5),
+  }
+}
+
+const isBack = (theta) => Math.sin(theta) < 0
+
+function strokePath(ctx, points, color, width) {
+  ctx.strokeStyle = color
+  ctx.lineWidth = width
+  ctx.beginPath()
+  points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
+  ctx.stroke()
+}
+
+function drawNet(ctx, g, back) {
+  const step = (Math.PI * 2) / NET_STRINGS
+  for (let i = 0; i < NET_STRINGS; i++) {
+    const theta = i * step
+    // two strings per knot crossing to the neighbours make the diamond mesh
+    for (const lean of [-0.5, 0.5]) {
+      const mid = theta + lean * step
+      if (isBack((theta + mid) / 2) !== back) continue
+      const pts = [netPoint(g, theta, 0), netPoint(g, mid, 0.5), netPoint(g, theta, 1)]
+      strokePath(ctx, pts, back ? NET_BACK : NET_FRONT, back ? 1 : 1.25)
+    }
+  }
+}
+
+function rimArc(g, from, to) {
+  const pts = []
+  for (let k = 0; k <= 16; k++) pts.push(netPoint(g, from + ((to - from) * k) / 16, 0))
+  return pts
+}
+
+function drawStanchion(ctx, cfg, img, g) {
+  const { hoop } = cfg
+  const s = g.scale
+  const mountX = g.cx - g.face * (g.r + 2)
+  if (!ready(img)) {
+    // plain pole and board until the art loads
+    ctx.fillStyle = '#7d8597'
+    ctx.fillRect(mountX - g.face * 34 - 3, g.cy - 30, 6, g.floor - g.cy + 30)
+    ctx.fillStyle = '#f4f4f8'
+    ctx.fillRect(mountX - (g.face > 0 ? 6 : 0), g.cy - 52, 6, 60)
+    return
+  }
+  ctx.save()
+  ctx.translate(mountX, g.cy)
+  if (g.face < 0) ctx.scale(-1, 1)
+  ctx.drawImage(img, -hoop.mount.x * s, -hoop.mount.y * s, hoop.width * s, hoop.height * s)
+  ctx.restore()
+}
+
+function drawHoopBack(ctx, cfg, img, g) {
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'
+  ctx.beginPath()
+  ctx.ellipse(g.cx, g.floor, g.r * 1.3, g.ry * 1.3, 0, 0, Math.PI * 2)
+  ctx.fill()
+  drawStanchion(ctx, cfg, img, g)
+  drawNet(ctx, g, true)
+  strokePath(ctx, rimArc(g, Math.PI, Math.PI * 2), RIM_BACK, 2.5)
+}
+
+function drawHoopFront(ctx, g) {
+  drawNet(ctx, g, false)
+  strokePath(ctx, rimArc(g, 0, Math.PI), RIM_FRONT, 3)
+}
+
+function hoopsFor(cfg, frame, w, h) {
+  if (!cfg.hoop) return []
+  return ['left', 'right'].map((side) => hoopGeometry(cfg, side, frame?.hoop?.side === side ? frame.hoop : null, w, h))
+}
+
 /// Paints one replay frame onto a canvas sized to the surface art
 export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors }) {
   if (!ctx || !cfg) return
@@ -185,15 +297,23 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
     ctx.fillStyle = '#2f6b34'
     ctx.fillRect(0, 0, w, h)
   }
-  if (!frame) return
+  // back of the hoops, then the players and ball, then the front of the rims
+  // so a ball dropping through is framed by the rim
+  const hoops = hoopsFor(cfg, frame, w, h)
+  hoops.forEach((g) => drawHoopBack(ctx, cfg, images.hoop, g))
+  if (!frame) {
+    hoops.forEach((g) => drawHoopFront(ctx, g))
+    return
+  }
 
   drawLines(ctx, frame, w, h)
   if (frame.markers?.onBase && cfg.bases) drawBases(ctx, frame.markers.onBase, cfg.bases, w, h)
   drawActor(ctx, { cfg, sport, sprite: images.sprite, frame, color: colors[side] ?? colors.home, w, h })
   drawBall(ctx, sport, frame.ball, w, h)
+  hoops.forEach((g) => drawHoopFront(ctx, g))
   const banner = frame.banner
   // the banner sits where popups float, and says more
   if (!banner) drawPopup(ctx, frame.popup, w, h)
   const face = banner && (images.headshot ?? images.logos?.[banner.side])
-  drawBanner(ctx, { banner, teams, colors, face, w, h })
+  drawBanner(ctx, { banner, teams, colors, face, w, h, at: cfg.banner })
 }
