@@ -1,21 +1,24 @@
-// Art from scripts/pack-replay-sprites.py; coordinates are measured off it
-// as fractions of the surface image.
+// Art from scripts/pack-replay-sprites.py, uniform masks from pack-kit-masks.py;
+// coordinates are measured off it as fractions of the surface image.
 const BASE = '/sports-replay'
 
 // Pose order matches each strip left to right
 export const SPORTS = Object.freeze({
   football: {
     surface: { src: `${BASE}/football-field.webp`, width: 960, height: 407 },
-    sprite: { src: `${BASE}/football-player.png`, frameWidth: 73, frameHeight: 96, poses: ['ready', 'run', 'kick', 'throw', 'celebrate'] },
+    sprite: { src: `${BASE}/football-player.png`, kit: `${BASE}/football-player-kit.png`, frameWidth: 73, frameHeight: 96, poses: ['ready', 'run', 'kick', 'throw', 'celebrate'] },
     actorHeight: 0.24,
+    // middle of the chest in each pose's frame, px; the scorer's number goes here
+    chest: { ready: [37, 37], run: [45, 37], kick: [23, 34], throw: [30, 37], celebrate: [33, 36] },
     // Goal lines; the end zones and posts sit outside them
     goalLines: [0.109, 0.89],
     posts: [0.02, 0.98],
   },
   basketball: {
     surface: { src: `${BASE}/basketball-court.webp`, width: 800, height: 447 },
-    sprite: { src: `${BASE}/basketball-player.png`, frameWidth: 56, frameHeight: 96, poses: ['ready', 'dribble', 'shoot', 'dunk', 'celebrate'] },
+    sprite: { src: `${BASE}/basketball-player.png`, kit: `${BASE}/basketball-player-kit.png`, frameWidth: 56, frameHeight: 96, poses: ['ready', 'dribble', 'shoot', 'dunk', 'celebrate'] },
     actorHeight: 0.26,
+    chest: { ready: [30, 49], dribble: [34, 49], shoot: [28, 37], dunk: [34, 35], celebrate: [28, 47] },
     // top of the raised hands (or ball) in each pose's frame, px from the top
     reach: { dunk: 2, celebrate: 21 },
     // the hoops stand in the top half, so the score banner goes below them
@@ -37,8 +40,9 @@ export const SPORTS = Object.freeze({
   },
   baseball: {
     surface: { src: `${BASE}/baseball-field.webp`, width: 640, height: 478 },
-    sprite: { src: `${BASE}/baseball-player.png`, frameWidth: 75, frameHeight: 96, poses: ['stance', 'swing', 'run', 'pitch', 'celebrate'] },
+    sprite: { src: `${BASE}/baseball-player.png`, kit: `${BASE}/baseball-player-kit.png`, frameWidth: 75, frameHeight: 96, poses: ['stance', 'swing', 'run', 'pitch', 'celebrate'] },
     actorHeight: 0.17,
+    chest: { stance: [36, 39], swing: [18, 38], run: [41, 41], pitch: [44, 41], celebrate: [36, 35] },
     // home, first, second, third
     bases: [
       { x: 0.5, y: 0.887 },

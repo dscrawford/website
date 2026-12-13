@@ -16,9 +16,31 @@ export function teamSides(header) {
   return sides
 }
 
+// ESPN team colors are bare hex ("0076b6"); they end up in canvas fill styles
+function hex(value) {
+  return typeof value === 'string' && /^#?[0-9a-f]{6}$/i.test(value) ? `#${value.replace('#', '').toLowerCase()}` : null
+}
+
+// { home, away } uniform colors, a side null when ESPN has no color for it
+export function teamColors(header) {
+  const out = { home: null, away: null }
+  const competitors = header?.competitions?.[0]?.competitors
+  for (const c of Array.isArray(competitors) ? competitors : []) {
+    const color = hex(c?.team?.color)
+    if (color && (c?.homeAway === 'home' || c?.homeAway === 'away')) out[c.homeAway] = { color, alternate: hex(c.team.alternateColor) }
+  }
+  return out.home || out.away ? out : null
+}
+
+// Up to three digits, leading zeros kept ("00")
+const jersey = (value) => {
+  const s = str(value, 4)
+  return s && /^\d{1,3}$/.test(s) ? s : null
+}
+
 const MAX_ROSTER = 120
 
-// Box-score athletes by id: the name and headshot the replay's face icon uses
+// Box-score athletes by id: the name, headshot and number the replay's face icon uses
 export function roster(boxscore) {
   const byId = new Map()
   for (const team of Array.isArray(boxscore?.players) ? boxscore.players : []) {
@@ -28,7 +50,7 @@ export function roster(boxscore) {
         const id = athlete(a?.id)
         const name = str(a?.displayName, 48)
         if (!id || !name || byId.has(id) || byId.size >= MAX_ROSTER) continue
-        byId.set(id, { name, headshot: safeLogo(a?.headshot?.href) })
+        byId.set(id, { name, headshot: safeLogo(a?.headshot?.href), jersey: jersey(a?.jersey) })
       }
     }
   }

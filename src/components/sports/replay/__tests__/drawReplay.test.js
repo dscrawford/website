@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { drawReplay, teamColors, RIM_FRONT, NET_FRONT } from '../drawReplay.js'
+import { drawReplay, RIM_FRONT, NET_FRONT } from '../drawReplay.js'
 import { SPORTS } from '../surfaces.js'
 import { frameAt, SCORE_AT } from '../frame.js'
+import { teamKits } from '../kit.js'
 
 // Records every canvas call (and the style in force) so a frame's drawing
 // can be asserted without a real canvas
@@ -24,25 +25,16 @@ function fakeCtx() {
 
 const img = (w = 10, h = 10) => ({ complete: true, naturalWidth: w, naturalHeight: h })
 const teams = { home: 'KC', away: 'BUF' }
-const colors = teamColors('KC', 'BUF')
+const kits = teamKits('KC', 'BUF', { home: { color: '#e31837', alternate: '#ffb612' }, away: { color: '#00338d', alternate: '#c60c30' } })
+const colors = { home: kits.home.primary, away: kits.away.primary }
 const names = (ctx) => ctx.calls.map((c) => c.fn)
 const texts = (ctx) => ctx.calls.filter((c) => c.fn === 'fillText').map((c) => c.args[0])
 
 function draw(sport, play, t, images = {}, prev = null) {
   const ctx = fakeCtx()
-  drawReplay(ctx, { sport, cfg: SPORTS[sport], images, frame: frameAt(sport, play, t, prev), side: play.side, teams, colors })
+  drawReplay(ctx, { sport, cfg: SPORTS[sport], images, frame: frameAt(sport, play, t, prev), side: play.side, teams, colors, kits })
   return ctx
 }
-
-describe('teamColors', () => {
-  it('is stable per team and never gives both sides the same color', () => {
-    expect(teamColors('KC', 'BUF')).toEqual(teamColors('KC', 'BUF'))
-    for (const [h, a] of [['KC', 'KC'], ['A', 'I'], ['LAL', 'BOS']]) {
-      const c = teamColors(h, a)
-      expect(c.home).not.toBe(c.away)
-    }
-  })
-})
 
 describe('drawReplay', () => {
   const run = { id: '1', side: 'home', kind: 'run', start: 30, end: 40, down: 1, distance: 10, scoring: null }
@@ -107,6 +99,49 @@ describe('drawReplay', () => {
     const head = img(350, 254)
     const withHead = draw('football', fg, 1, { headshot: head, logos: { home: logo } })
     expect(withHead.calls.some((c) => c.fn === 'drawImage' && c.args[0] === head)).toBe(true)
+  })
+
+  it("draws the acting side's team-kit strip in place of the white one", () => {
+    const white = img(365, 96)
+    // kit strips are canvases: no complete/naturalWidth
+    const home = { width: 365, height: 96 }
+    const away = { width: 365, height: 96 }
+    const sprites = (side) =>
+      draw('football', { ...run, side }, 0.5, { sprite: white, kits: { home, away } })
+        .calls.filter((c) => c.fn === 'drawImage')
+        .map((c) => c.args[0])
+    expect(sprites('home')).toEqual([home])
+    expect(sprites('away')).toEqual([away])
+    expect(draw('football', run, 0.5, { sprite: white }).calls.find((c) => c.fn === 'drawImage').args[0]).toBe(white)
+  })
+
+  describe("the scorer's number", () => {
+    const td = { ...run, kind: 'touchdown', via: 'run', end: 105, scoring: { points: 6 }, player: { name: 'Travis Kelce', jersey: '87' } }
+    const number = (ctx) => ctx.calls.find((c) => c.fn === 'fillText' && c.args[0] === '87')
+
+    it('goes on the jersey in the trim color once the score lands', () => {
+      expect(number(draw('football', td, SCORE_AT - 0.05, { sprite: img(365, 96) }))).toBeUndefined()
+      const n = number(draw('football', td, 1, { sprite: img(365, 96) }))
+      expect(n.fillStyle).toBe('#ffb612')
+    })
+
+    it('sits on the chest of the pose, mirrored with the sprite', () => {
+      const x = (side, end) => number(draw('football', { ...td, side, end }, 1, { sprite: img(365, 96) })).args[1]
+      const frame = (side, end) => frameAt('football', { ...td, side, end }, 1)
+      const [cx] = SPORTS.football.chest.celebrate
+      const scale = (SPORTS.football.actorHeight * SPORTS.football.surface.height) / SPORTS.football.sprite.frameHeight
+      const actorX = (side, end) => Math.round(frame(side, end).actor.x * SPORTS.football.surface.width)
+      const off = (cx - SPORTS.football.sprite.frameWidth / 2) * scale
+      expect(x('home', 105)).toBeCloseTo(actorX('home', 105) + off, 0)
+      expect(x('away', -5)).toBeCloseTo(actorX('away', -5) - off, 0)
+    })
+
+    it('leads the banner line, and is left off when the feed has no number', () => {
+      expect(texts(draw('football', td, 1))).toContain('#87 Travis Kelce  +6')
+      const plain = draw('football', { ...td, player: { name: 'Travis Kelce' } }, 1, { sprite: img(365, 96) })
+      expect(texts(plain)).toContain('Travis Kelce  +6')
+      expect(texts(plain).some((t) => /^#?\d+$/.test(t))).toBe(false)
+    })
   })
 
   it('draws a ball in flight with its shadow', () => {

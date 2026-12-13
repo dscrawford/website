@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { teamSides, roster, footballScorer, footballReplay, basketballReplay, baseballReplay, replayFields } from './replay-fields.js'
+import { teamSides, teamColors, roster, footballScorer, footballReplay, basketballReplay, baseballReplay, replayFields } from './replay-fields.js'
 
 // Shapes follow real ESPN summary payloads (NFL, NBA, college, MLB)
 const HEADER = {
@@ -35,11 +35,41 @@ describe('teamSides', () => {
   })
 })
 
+describe('teamColors', () => {
+  const header = (home, away) => ({
+    competitions: [{ competitors: [
+      { homeAway: 'home', team: { id: '1', ...home } },
+      { homeAway: 'away', team: { id: '2', ...away } },
+    ] }],
+  })
+
+  it('reads each side\'s ESPN color and alternate as #hex', () => {
+    expect(teamColors(header({ color: '5D76A9', alternateColor: '12173f' }, { color: 'e31837' }))).toEqual({
+      home: { color: '#5d76a9', alternate: '#12173f' },
+      away: { color: '#e31837', alternate: null },
+    })
+  })
+
+  it('drops anything that is not a six-digit hex color', () => {
+    const out = teamColors(header({ color: 'red; background:url(x)', alternateColor: '#abc' }, { color: 'fff' }))
+    expect(out).toBeNull()
+    expect(teamColors(null)).toBeNull()
+  })
+})
+
 describe('roster', () => {
+  it('keeps jersey numbers of up to three digits', () => {
+    const box = (jersey) => ({ players: [{ statistics: [{ athletes: [{ athlete: { id: '1', displayName: 'A B', jersey } }] }] }] })
+    expect(roster(box('35')).get('1').jersey).toBe('35')
+    expect(roster(box('00')).get('1').jersey).toBe('00')
+    expect(roster(box(7)).get('1').jersey).toBe('7')
+    for (const bad of ['1234', '9a', '', '<b>', null]) expect(roster(box(bad)).get('1').jersey).toBeNull()
+  })
+
   it('keeps the first entry per athlete and only ESPN-hosted headshots', () => {
     const players = roster(BOX)
-    expect(players.get('3046779')).toEqual({ name: 'Jared Goff', headshot: 'https://a.espncdn.com/i/headshots/nfl/players/full/3046779.png' })
-    expect(players.get('9')).toEqual({ name: 'Evil Hacker', headshot: null })
+    expect(players.get('3046779')).toEqual({ name: 'Jared Goff', headshot: 'https://a.espncdn.com/i/headshots/nfl/players/full/3046779.png', jersey: null })
+    expect(players.get('9')).toEqual({ name: 'Evil Hacker', headshot: null, jersey: null })
     expect(roster(undefined).size).toBe(0)
     expect(roster({ players: [{ statistics: [{ athletes: [{ athlete: { id: 'x1', displayName: 'Bad Id' } }] }] }] }).size).toBe(0)
   })
