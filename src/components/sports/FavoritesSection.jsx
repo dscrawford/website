@@ -4,7 +4,7 @@ import { teamPath } from './leagues.js'
 import { favoriteGames } from './favoriteGames.js'
 import './FavoritesSection.css'
 
-export default function FavoritesSection({ favorites, leagues, navigate }) {
+export default function FavoritesSection({ favorites, leagues, navigate, date }) {
   if (!favorites || favorites.length === 0) return null
   const games = favoriteGames(favorites, leagues)
 
@@ -33,7 +33,7 @@ export default function FavoritesSection({ favorites, leagues, navigate }) {
       {games.length > 0 && (
         <div className="league-grid">
           {games.map(({ leagueKey, game }) => (
-            <GameCard key={`${leagueKey}:${game.id}`} game={game} navigate={navigate} leagueKey={leagueKey} />
+            <GameCard key={`${leagueKey}:${game.id}`} game={game} navigate={navigate} leagueKey={leagueKey} date={date} />
           ))}
         </div>
       )}

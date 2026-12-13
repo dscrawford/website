@@ -8,7 +8,7 @@ import { formatMatchup, formatVenue } from './gameVenue.js'
 import { withLiveScore } from './liveScore.js'
 import useSportsData from '../../hooks/useSportsData.js'
 import useBoxScore from '../../hooks/useBoxScore.js'
-import { isValidDay, teamPath } from './leagues.js'
+import { isValidDay, teamPath, LEAGUE_KEYS, leagueLabel } from './leagues.js'
 import PlayByPlay from './replay/PlayByPlay.jsx'
 import { sportConfig } from './replay/surfaces.js'
 import './GameBoxScorePage.css'
@@ -30,7 +30,13 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
   const dateParam = new URLSearchParams(search).get('date')
   const date = dateParam && isValidDay(dateParam) ? dateParam : undefined
   const { leagues, loading: scoresLoading } = useSportsData(date)
-  const { leagueKey, label, sport, game: boardGame, boardAt } = findGame(leagues, gameId)
+  const leagueParam = new URLSearchParams(search).get('league')
+  const linkedLeague = LEAGUE_KEYS.has(leagueParam) ? leagueParam : undefined
+  const found = findGame(leagues, gameId)
+  const { label, sport, game: boardGame, boardAt } = found
+  // A linked league lets the box score load alongside the board, and on its
+  // own when the game is missing from it
+  const leagueKey = found.leagueKey ?? linkedLeague
   const { boxScore, loading, error, retry } = useBoxScore(leagueKey, gameId)
   const game = withLiveScore(boardGame, boardAt, boxScore)
 
@@ -46,7 +52,8 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
   }
   const showPlays = hasReplay && tab === 'plays'
 
-  const notFound = !scoresLoading && leagues && !game
+  const boxOnly = !game && !scoresLoading && leagues && linkedLeague && boxScore?.teams?.length > 0
+  const notFound = !scoresLoading && leagues && !game && !boxOnly && !(linkedLeague && loading)
   const backHref = date ? `/sports?date=${date}` : '/sports'
 
   return (
@@ -67,6 +74,13 @@ export default function GameBoxScorePage({ navigate, gameId, search = window.loc
         {scoresLoading && !leagues && <p className="sports-status">Loading game...</p>}
         {notFound && (
           <p className="sports-status">Game not found. It may no longer be on the scoreboard.</p>
+        )}
+
+        {boxOnly && (
+          <>
+            <p className="game-page-league">{leagueLabel(linkedLeague)}</p>
+            <BoxScore boxScore={boxScore} leagueKey={linkedLeague} navigate={navigate} loading={loading} error={error} onRetry={retry} />
+          </>
         )}
 
         {game && (

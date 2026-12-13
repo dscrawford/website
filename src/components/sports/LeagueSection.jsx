@@ -40,7 +40,7 @@ function LeagueSection({ id, label, games, navigate, date }) {
       ) : (
         <div className="league-grid">
           {games.map((game) => (
-            <GameCard key={game.id} game={game} navigate={navigate} leagueKey={id} />
+            <GameCard key={game.id} game={game} navigate={navigate} leagueKey={id} date={date} />
           ))}
         </div>
       )}

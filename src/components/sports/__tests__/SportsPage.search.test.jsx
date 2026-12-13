@@ -79,6 +79,16 @@ describe('SportsPage search', () => {
     expect(screen.queryByText('NCSU')).toBeNull()
   })
 
+  it("links a searched game on a past day to that day's box score", () => {
+    const navigate = vi.fn()
+    render(<SportsPage navigate={navigate} search="?date=2026-09-05" />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'oklahoma' } })
+    const link = within(document.querySelector('#ncaaf')).getByRole('link', { name: /box score/i })
+    expect(link.getAttribute('href')).toBe('/sports/1?league=ncaaf&date=2026-09-05')
+    fireEvent.click(link)
+    expect(navigate).toHaveBeenCalledWith('/sports/1?league=ncaaf&date=2026-09-05')
+  })
+
   it('filters by abbreviation', () => {
     render(<SportsPage navigate={vi.fn()} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'uva' } })

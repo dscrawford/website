@@ -60,6 +60,13 @@ describe('SportsPage — favorites and date', () => {
     expect(within(fav).getByText('DET')).toBeTruthy()
   })
 
+  it("links a favorite's game on a past day to that day's box score", () => {
+    document.cookie = `${FAVORITES_COOKIE}=${encodeURIComponent(JSON.stringify([{ league: 'mlb', id: '5', abbreviation: 'CLE', name: 'Cleveland Guardians' }]))}; path=/`
+    render(<SportsPage navigate={vi.fn()} search="?date=2026-09-04" />)
+    const fav = screen.getByRole('region', { name: /favorites/i })
+    expect(within(fav).getByRole('link', { name: /box score/i }).getAttribute('href')).toBe('/sports/2?league=mlb&date=2026-09-04')
+  })
+
   it('team names on game cards link to the team page', () => {
     const navigate = vi.fn()
     render(<SportsPage navigate={navigate} />)
