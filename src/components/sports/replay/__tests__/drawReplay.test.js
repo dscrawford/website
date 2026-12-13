@@ -54,6 +54,17 @@ describe('drawReplay', () => {
     expect(ctx.calls).toEqual([])
   })
 
+  it('dots the progress trail in the team color under the carrier', () => {
+    const ctx = draw('football', run, 0.5)
+    const dash = ctx.calls.findIndex((c) => c.fn === 'setLineDash' && c.args[0].length > 0)
+    const stroke = ctx.calls.findIndex((c, i) => i > dash && c.fn === 'stroke')
+    const ring = ctx.calls.findIndex((c) => c.fn === 'ellipse')
+    expect(dash).toBeGreaterThan(-1)
+    expect(stroke).toBeGreaterThan(dash)
+    expect(stroke).toBeLessThan(ring)
+    expect(names(draw('football', { ...run, end: 25 }, 0.5))).not.toContain('setLineDash')
+  })
+
   it('paints the surface art and the sprite frame for the pose', () => {
     const ctx = draw('football', run, 0.5, { surface: img(960, 407), sprite: img(365, 96) })
     const images = ctx.calls.filter((c) => c.fn === 'drawImage')

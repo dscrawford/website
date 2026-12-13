@@ -15,6 +15,31 @@ describe('frameAt: football', () => {
     expect(frameAt('football', play, 1).actor.x).toBeCloseTo(yardToX(42))
   })
 
+  it('trails a dotted progress line behind the ball on plays that gain yards', () => {
+    const run = fb({ kind: 'run', start: 30, end: 42 })
+    expect(frameAt('football', run, 0).trail).toEqual({ from: { x: yardToX(30), y: 0.5 }, to: { x: yardToX(30), y: 0.5 } })
+    const mid = frameAt('football', run, 0.5)
+    expect(mid.trail.to.x).toBeCloseTo(mid.actor.x)
+    expect(frameAt('football', run, 1).trail.to.x).toBeCloseTo(yardToX(42))
+
+    const pass = fb({ kind: 'pass', start: 20, end: 35 })
+    const inFlight = frameAt('football', pass, 0.375)
+    expect(inFlight.trail.to.x).toBeCloseTo(inFlight.ball.x)
+    expect(frameAt('football', pass, 1).trail.to.x).toBeCloseTo(yardToX(35))
+
+    const away = frameAt('football', fb({ side: 'away', kind: 'touchdown', via: 'run', start: 8, end: -5, scoring: { points: 6 } }), 1)
+    expect(away.trail.from.x).toBeCloseTo(yardToX(8))
+    expect(away.trail.to.x).toBeCloseTo(yardToX(-5))
+  })
+
+  it('leaves no trail when the play loses ground or goes nowhere', () => {
+    expect(frameAt('football', fb({ kind: 'run', start: 30, end: 28 }), 1).trail).toBeNull()
+    expect(frameAt('football', fb({ kind: 'sack', start: 30, end: 22 }), 1).trail).toBeNull()
+    expect(frameAt('football', fb({ kind: 'incomplete', start: 30, end: 45 }), 1).trail).toBeNull()
+    expect(frameAt('football', fb({ kind: 'punt', start: 30, end: 75 }), 1).trail).toBeNull()
+    expect(frameAt('football', fb({ side: 'away', kind: 'run', start: 30, end: 34 }), 1).trail).toBeNull()
+  })
+
   it('draws the line of scrimmage and the first-down line toward the attack', () => {
     const home = frameAt('football', fb({ kind: 'run', start: 30, end: 33, down: 2, distance: 7 }), 0)
     expect(home.markers).toEqual({ scrimmage: yardToX(30), firstDown: yardToX(37) })

@@ -63,6 +63,16 @@ function footballMarkers(play) {
   return markers
 }
 
+const GAINING = new Set(['run', 'pass', 'touchdown', 'two-point'])
+
+// Dotted path from the snap to wherever the ball is now, so a gain reads as
+// ground covered rather than a jump
+function footballTrail(play, s, actor, ball, dir) {
+  if (!GAINING.has(play.kind) || ((play.end ?? play.start) - (play.start ?? 50)) * dir <= 0) return null
+  const head = ball ?? actor
+  return { from: { x: s.x, y: s.y }, to: { x: head.x, y: s.y } }
+}
+
 function footballFrame(play, t) {
   const dir = attackDir(play.side)
   const y = play.lane ?? 0.5
@@ -149,6 +159,7 @@ function footballFrame(play, t) {
     popup: pop,
     banner: banner(play, t, FOOTBALL_TITLES[play.kind] ?? 'SCORE!'),
     markers: footballMarkers(play),
+    trail: footballTrail(play, s, actor, ball, dir),
   }
 }
 
