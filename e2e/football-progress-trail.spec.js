@@ -28,7 +28,7 @@ const PLAYS = {
 const BOX = { gameId: '701', fetchedAt: 'x', teams: [], plays: PLAYS }
 const ok = (data) => ({ json: { success: true, data, error: null } })
 
-// Same hash fromFeed uses to spread plays across the field
+// Same hash fromFeed uses to give each drive its own row
 function lane(id) {
   let h = 0
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0
@@ -65,12 +65,12 @@ test('a gaining play leaves a dotted trail from the snap to the tackle', async (
 
   // Paused on the last play: a loss, so no trail
   await expect(canvas).toHaveAttribute('aria-label', /loss of 8/)
-  const loss = { y: lane('2'), from: yardToX(44), to: yardToX(48), rgb }
+  const loss = { y: lane('0:1st Quarter'), from: yardToX(44), to: yardToX(48), rgb }
   await expect.poll(() => trailPixels(canvas, loss)).toBe(0)
 
   await replay.getByRole('list', { name: 'Plays' }).getByRole('button', { name: /18 yards/ }).click()
   await expect(canvas).toHaveAttribute('aria-label', /18 yards/)
   // between the snap and the carrier's feet, clear of the sprite
-  const gain = { y: lane('1'), from: yardToX(32), to: yardToX(43), rgb }
+  const gain = { y: lane('0:1st Quarter'), from: yardToX(32), to: yardToX(43), rgb }
   await expect.poll(() => trailPixels(canvas, gain)).toBeGreaterThan(10)
 })

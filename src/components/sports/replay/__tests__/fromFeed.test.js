@@ -34,6 +34,16 @@ describe('fromFeed', () => {
     }
   })
 
+  it('keeps a football drive on one row so each play picks up where the last ended', () => {
+    const drive = (title, ids) => ({ title, plays: ids.map((id) => play(id, id, { kind: 'run', side: 'away', start: 70, end: 66 })) })
+    const feed = { groups: [drive('DET · Punt', ['1', '2', '3']), drive('ATL · Touchdown', ['4', '5'])] }
+    const plays = fromFeed(feed, 'football', TEAMS).plays
+    expect(new Set(plays.slice(0, 3).map((p) => p.lane)).size).toBe(1)
+    expect(new Set(plays.slice(3).map((p) => p.lane)).size).toBe(1)
+    const hoops = fromFeed({ groups: [{ title: '1st', plays: [play('1', 'a', null), play('2', 'b', null)] }] }, 'basketball', TEAMS).plays
+    expect(hoops[0].lane).not.toBe(hoops[1].lane)
+  })
+
   it('credits points to whichever side the score moved for', () => {
     const feed = {
       groups: [
