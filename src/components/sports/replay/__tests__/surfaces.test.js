@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { SPORTS, sportConfig, poseIndex, yardToX, attackDir, hoopFor } from '../surfaces.js'
+import { SPORTS, sportConfig, poseIndex, yardToX, attackDir, hoopFor, scoringEnd } from '../surfaces.js'
 
 describe('replay surfaces', () => {
   it('knows the three sports the site tracks', () => {
@@ -28,6 +28,28 @@ describe('replay surfaces', () => {
     expect(attackDir('away')).toBe(-1)
     expect(hoopFor('home').x).toBeGreaterThan(0.5)
     expect(hoopFor('away').x).toBeLessThan(0.5)
+    expect(scoringEnd('home')).toBe('right')
+    expect(scoringEnd('away')).toBe('left')
+  })
+
+  it('keeps the painted end zones between the posts and the goal lines', () => {
+    const { endZones, goalLines, posts } = SPORTS.football
+    expect(endZones.left[0]).toBeGreaterThan(posts[0])
+    expect(endZones.left[1]).toBeLessThanOrEqual(goalLines[0])
+    expect(endZones.right[0]).toBeGreaterThanOrEqual(goalLines[1])
+    expect(endZones.right[1]).toBeLessThan(posts[1])
+  })
+
+  it('keeps the backboard decal above the shooter square', () => {
+    const { near, far, decal } = SPORTS.basketball.hoop.board
+    const lerp = (a, b, f) => a + (b - a) * f
+    // the square's top edge on the art, sprite px: x → y
+    for (const [x, squareTop] of [[105, 27], [108, 29], [111, 30]]) {
+      const across = (x - near.x) / (far.x - near.x)
+      const top = lerp(near.top, far.top, across)
+      const bottom = lerp(near.bottom, far.bottom, across)
+      expect(lerp(top, bottom, decal.v[1])).toBeLessThanOrEqual(squareTop)
+    }
   })
 
   it('describes the standing hoop art and its rim mount', () => {

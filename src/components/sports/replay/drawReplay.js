@@ -1,4 +1,4 @@
-import { poseIndex } from './surfaces.js'
+import { poseIndex, scoringEnd } from './surfaces.js'
 import { numberInk } from './kit.js'
 
 const BALLS = {
@@ -11,6 +11,52 @@ const TONES = { info: '#ffffff', alert: '#ff6b6b', muted: '#c9c9d6', flag: '#ffd
 
 // images must have loaded; canvases (the team-kit strips) are always ready
 const ready = (img) => Boolean(img) && ('complete' in img ? img.complete && img.naturalWidth > 0 : img.width > 0)
+
+// Logos are big photos shrunk a lot; nearest-neighbour turns them to noise
+function drawLogo(ctx, logo, x, y, size) {
+  ctx.save()
+  ctx.imageSmoothingEnabled = true
+  ctx.drawImage(logo, x - size / 2, y - size / 2, size, size)
+  ctx.restore()
+}
+
+// Each end zone is painted for the team that scores in it, so a touchdown
+// visibly lands on that team's paint
+function drawEndZones(ctx, { cfg, ends, w, h }) {
+  const { endZones } = cfg
+  const top = endZones.top * h
+  const height = (endZones.bottom - endZones.top) * h
+  for (const { end, color, logo, abbreviation } of ends) {
+    const [a, b] = endZones[end]
+    const x = a * w
+    const width = (b - a) * w
+    const cx = x + width / 2
+    const cy = top + height / 2
+    ctx.globalAlpha = 0.45
+    ctx.fillStyle = color
+    ctx.fillRect(x, top, width, height)
+    ctx.globalAlpha = 1
+
+    // lettering reads up the left zone and down the right, facing the field
+    const turn = end === 'left' ? -Math.PI / 2 : Math.PI / 2
+    const size = Math.round(width * 0.42)
+    const offsets = ready(logo) ? [-height * 0.3, height * 0.3] : [0]
+    for (const dy of offsets) {
+      ctx.save()
+      ctx.translate(cx, cy + dy)
+      ctx.rotate(turn)
+      pixelText(ctx, abbreviation, 0, 0, { size, color: '#ffffff' })
+      ctx.restore()
+    }
+    if (!ready(logo)) continue
+    const r = width * 0.4
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.fill()
+    drawLogo(ctx, logo, cx, cy, r * 1.6)
+  }
+}
 
 function drawLines(ctx, frame, w, h) {
   const { scrimmage, firstDown } = frame.markers ?? {}
@@ -283,12 +329,71 @@ function drawStanchion(ctx, cfg, img, g) {
   ctx.restore()
 }
 
-function drawHoopBack(ctx, cfg, img, g) {
+export const DECAL_ALPHA = 0.75
+
+// The decal's outline on screen at `u` across the glass (0 = near edge): x,
+// and the top and bottom of the column there
+function decalColumn(cfg, g, u) {
+  const { mount, board } = cfg.hoop
+  const { near, far, decal } = board
+  const lerp = (a, b, f) => a + (b - a) * f
+  const across = lerp(decal.u[0], decal.u[1], u)
+  const top = lerp(near.top, far.top, across)
+  const bottom = lerp(near.bottom, far.bottom, across)
+  const spriteY = (v) => g.cy + (lerp(top, bottom, v) - mount.y) * g.scale
+  const mountX = g.cx - g.face * (g.r + 2)
+  return {
+    x: mountX + g.face * (lerp(near.x, far.x, across) - mount.x) * g.scale,
+    top: spriteY(decal.v[0]),
+    bottom: spriteY(decal.v[1]),
+  }
+}
+
+// The team decal on the glass: the logo cut into one-pixel columns, each
+// stretched to the board's slant (canvas has no perspective transform),
+// translucent so the shooter's square and the board show through. Drawn
+// outside the stanchion's mirror so the right hoop's logo still reads
+// left to right
+function drawBoardMark(ctx, cfg, g, mark) {
+  if (!mark) return
+  const a = decalColumn(cfg, g, 0)
+  const b = decalColumn(cfg, g, 1)
+  ctx.save()
+  ctx.globalAlpha = DECAL_ALPHA
+  if (!ready(mark.logo)) {
+    ctx.fillStyle = mark.color
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.top)
+    ctx.lineTo(b.x, b.top)
+    ctx.lineTo(b.x, b.bottom)
+    ctx.lineTo(a.x, a.bottom)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+    return
+  }
+  ctx.imageSmoothingEnabled = true
+  const { logo } = mark
+  const columns = Math.max(1, Math.ceil(Math.abs(b.x - a.x)))
+  const sw = logo.naturalWidth / columns
+  for (let i = 0; i < columns; i++) {
+    // walk the screen left to right; on the right hoop that's far to near
+    const u = (i + 0.5) / columns
+    const col = decalColumn(cfg, g, g.face > 0 ? u : 1 - u)
+    const x = Math.min(a.x, b.x) + i
+    // +0.5 px overlap hides seams between columns
+    ctx.drawImage(logo, i * sw, 0, sw, logo.naturalHeight, x, col.top, 1.5, col.bottom - col.top)
+  }
+  ctx.restore()
+}
+
+function drawHoopBack(ctx, cfg, img, g, mark) {
   ctx.fillStyle = 'rgba(0,0,0,0.22)'
   ctx.beginPath()
   ctx.ellipse(g.cx, g.floor, g.r * 1.3, g.ry * 1.3, 0, 0, Math.PI * 2)
   ctx.fill()
   drawStanchion(ctx, cfg, img, g)
+  drawBoardMark(ctx, cfg, g, mark)
   drawNet(ctx, g, true)
   strokePath(ctx, rimArc(g, Math.PI, Math.PI * 2), RIM_BACK, 2.5)
 }
@@ -300,7 +405,17 @@ function drawHoopFront(ctx, g) {
 
 function hoopsFor(cfg, frame, w, h) {
   if (!cfg.hoop) return []
-  return ['left', 'right'].map((side) => hoopGeometry(cfg, side, frame?.hoop?.side === side ? frame.hoop : null, w, h))
+  return ['left', 'right'].map((side) => ({ end: side, ...hoopGeometry(cfg, side, frame?.hoop?.side === side ? frame.hoop : null, w, h) }))
+}
+
+// Who scores at which end, with what to mark it with
+function scoringEnds({ teams, colors, images }) {
+  return ['away', 'home'].map((side) => ({
+    end: scoringEnd(side),
+    color: colors?.[side],
+    logo: images.logos?.[side],
+    abbreviation: teams?.[side] ?? '',
+  }))
 }
 
 /// Paints one replay frame onto a canvas sized to the surface art
@@ -316,8 +431,10 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
   }
   // back of the hoops, then the players and ball, then the front of the rims
   // so a ball dropping through is framed by the rim
+  const ends = scoringEnds({ teams, colors, images })
+  if (cfg.endZones) drawEndZones(ctx, { cfg, ends, w, h })
   const hoops = hoopsFor(cfg, frame, w, h)
-  hoops.forEach((g) => drawHoopBack(ctx, cfg, images.hoop, g))
+  hoops.forEach((g) => drawHoopBack(ctx, cfg, images.hoop, g, ends.find((e) => e.end === g.end)))
   if (!frame) {
     hoops.forEach((g) => drawHoopFront(ctx, g))
     return
