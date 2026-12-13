@@ -1,4 +1,5 @@
 import { SPORTS, yardToX, attackDir, hoopFor } from './surfaces.js'
+import { footballCast, basketballCast, playHoop, assemble, holderAt, YARD } from './team.js'
 
 // One moment (t in 0..1) of a play as plain data for the canvas. Positions
 // are surface fractions; `lift` raises the ball, in surface heights.
@@ -70,7 +71,17 @@ const GAINING = new Set(['run', 'pass', 'touchdown', 'two-point'])
 function footballTrail(play, s, actor, ball, dir) {
   if (!GAINING.has(play.kind) || ((play.end ?? play.start) - (play.start ?? 50)) * dir <= 0) return null
   const head = ball ?? actor
-  return { from: { x: s.x, y: s.y }, to: { x: head.x, y: s.y } }
+  // the backfield starts behind the line, so the trail waits for the ball to cross it
+  const x = dir > 0 ? Math.max(s.x, head.x) : Math.min(s.x, head.x)
+  return { from: { x: s.x, y: s.y }, to: { x, y: s.y } }
+}
+
+const LIVE_FOOTBALL = new Set(['run', 'pass', 'incomplete', 'sack', 'safety', 'interception', 'fumble', 'kickoff', 'punt', 'field-goal', 'extra-point', 'two-point', 'touchdown'])
+
+function pickSide(id) {
+  let h = 0
+  for (const ch of String(id ?? '')) h = (h + ch.charCodeAt(0)) >>> 0
+  return h % 2 ? 'wr2' : 'wr1'
 }
 
 function footballFrame(play, t) {
@@ -80,81 +91,138 @@ function footballFrame(play, t) {
   const e = { x: yardToX(play.end ?? play.start ?? 50), y }
   const flip = dir < 0
   const { posts } = SPORTS.football
-  let actor = { ...s, pose: 'ready', flip }
+  const deep = ((play.end ?? play.start ?? 50) - (play.start ?? 50)) * dir
+  const cast = footballCast(play, s, dir, deep)
+  const home = (role) => cast.find((c) => c.role === role)?.home ?? s
+  const receiver = pickSide(play.id)
+  const moves = {}
+  let holders = [['qb', 0]]
   let ball = null
   let pop = null
 
-  const runTo = (from, to, t0, t1) => ({ ...point(from, to, ease(phase(t, t0, t1))), pose: t < t0 ? 'ready' : 'run', flip })
-  const passTo = (from, to) => {
-    if (t < 0.45) {
-      ball = flight(t, 0.2, 0.55, from, to, 0.18)
-      return { ...from, pose: 'throw', flip }
-    }
-    ball = t < 0.55 ? flight(t, 0.2, 0.55, from, to, 0.18) : null
-    return { ...to, pose: 'run', flip }
+  const runTo = (from, to, t0, t1, facing = flip) => (tt) => ({ ...point(from, to, ease(phase(tt, t0, t1))), pose: tt < t0 ? 'ready' : 'run', flip: facing })
+  const celebrate = (role) => {
+    const move = moves[role]
+    moves[role] = (tt) => (tt > SCORE_AT && play.scoring ? { ...move(tt), pose: 'celebrate', flip } : move(tt))
   }
+  // QB to a receiver running under it; the catch hands them the ball
+  const passTo = (to, land = 0.55) => {
+    const qb = home('qb')
+    moves.qb = (tt) => ({ ...qb, pose: tt >= 0.1 && tt < land + 0.05 ? 'throw' : 'ready', flip })
+    ball = flight(t, 0.2, land, qb, to, 0.18)
+    if (land === 0.55 && t >= 0.55) ball = null
+  }
+  const handoff = (to, t1) => {
+    moves.rb = runTo(home('rb'), to, 0.1, t1)
+    holders = [['qb', 0], ['rb', 0.1]]
+  }
+  const pass = () => {
+    passTo(e)
+    moves[receiver] = runTo(home(receiver), e, 0.05, 0.55)
+    holders = [['qb', 0], [receiver, 0.55]]
+  }
+  const short = { x: e.x - dir * 1.5 * YARD, y: e.y + 0.05 }
 
   switch (play.kind) {
     case 'run':
-      actor = runTo(s, e, 0.1, 0.9)
+      handoff(e, 0.9)
       break
     case 'pass':
-      actor = passTo(s, e)
+      pass()
       break
     case 'incomplete':
-      actor = { ...s, pose: t < 0.6 ? 'throw' : 'ready', flip }
-      ball = flight(t, 0.2, 0.6, s, e, 0.18)
+      passTo(e, 0.6)
+      moves[receiver] = runTo(home(receiver), short, 0.05, 0.6)
       if (t > 0.6) pop = popup(FOOTBALL_POPUPS.incomplete, e, 'muted')
       break
     case 'sack':
-    case 'safety':
-      actor = { ...point(s, e, ease(phase(t, 0.2, 0.7))), pose: 'ready', flip }
+    case 'safety': {
+      const qb = home('qb')
+      // pushed back from where the QB set up, never forward of it
+      const to = (e.x - qb.x) * dir < 0 ? e : qb
+      moves.qb = (tt) => ({ ...point(qb, to, ease(phase(tt, 0.2, 0.7))), pose: 'ready', flip })
       if (t > 0.6 && play.kind === 'sack') pop = popup(FOOTBALL_POPUPS.sack, e, 'alert')
       break
-    case 'interception':
+    }
+    case 'interception': {
+      const picker = receiver === 'wr1' ? 'cb1' : 'cb2'
+      passTo(e)
+      moves[receiver] = runTo(home(receiver), short, 0.05, 0.55)
+      const toBall = runTo(home(picker), e, 0.05, 0.55)
+      moves[picker] = (tt) => (tt > 0.55 ? { ...e, pose: 'run', flip: !flip } : toBall(tt))
+      holders = [['qb', 0], [picker, 0.55]]
+      if (t > 0.6) pop = popup(FOOTBALL_POPUPS.interception, e, 'alert')
+      break
+    }
     case 'fumble': {
-      actor = play.kind === 'interception' ? passTo(s, e) : runTo(s, e, 0.1, 0.6)
-      if (t > 0.6) {
-        actor = { ...e, pose: 'run', flip: !flip }
-        pop = popup(FOOTBALL_POPUPS[play.kind], e, 'alert')
-      }
+      handoff(e, 0.6)
+      const toBall = runTo(home('mlb'), e, 0.2, 0.6)
+      moves.mlb = (tt) => (tt > 0.6 ? { ...e, pose: 'run', flip: !flip } : toBall(tt))
+      holders.push(['mlb', 0.6])
+      if (t > 0.6) pop = popup(FOOTBALL_POPUPS.fumble, e, 'alert')
       break
     }
     case 'kickoff':
-    case 'punt':
-      actor = { ...s, pose: t < 0.15 ? 'ready' : 'kick', flip }
-      ball = flight(t, 0.15, 0.85, s, e, 0.4)
+    case 'punt': {
+      const kicker = play.kind === 'punt' ? 'p' : 'k'
+      const foot = home(kicker)
+      moves[kicker] = (tt) => ({ ...foot, pose: tt < 0.15 ? 'ready' : 'kick', flip })
+      moves.ret = () => ({ ...e, pose: 'ready', flip: !flip })
+      ball = t < 0.85 ? flight(t, 0.15, 0.85, foot, e, 0.4) : null
+      holders = [[kicker, 0], ['ret', 0.85]]
       break
+    }
     case 'field-goal':
-    case 'extra-point':
-    case 'two-point': {
-      if (play.kind === 'two-point') {
-        actor = play.via === 'pass' ? passTo(s, e) : runTo(s, e, 0.1, 0.55)
-        if (t > SCORE_AT && play.scoring) actor = { ...e, pose: 'celebrate', flip }
-        break
-      }
+    case 'extra-point': {
       const post = { x: dir > 0 ? posts[1] : posts[0], y: play.made === false ? y + 0.12 : y }
       // the holder sets up seven yards behind the line of scrimmage
-      const spot = { x: yardToX((play.start ?? 50) - dir * 7), y }
-      actor = { ...spot, pose: t < 0.15 ? 'ready' : t > SCORE_AT && play.scoring ? 'celebrate' : 'kick', flip }
+      const spot = home('k')
+      moves.k = (tt) => ({ ...spot, pose: tt < 0.15 ? 'ready' : tt > SCORE_AT && play.scoring ? 'celebrate' : 'kick', flip })
       ball = flight(t, 0.15, SCORE_AT, spot, post, 0.3)
+      holders = [['k', 0]]
       if (play.made === false && t > SCORE_AT) pop = popup('NO GOOD', post, 'muted')
       break
     }
+    case 'two-point':
     case 'touchdown':
-      actor = play.via === 'pass' ? passTo(s, e) : runTo(s, e, 0.05, 0.55)
-      if (t > SCORE_AT) actor = { ...e, pose: 'celebrate', flip }
+      if (play.via === 'pass') {
+        pass()
+        celebrate(receiver)
+      } else {
+        handoff(e, 0.55)
+        celebrate('rb')
+      }
       break
-    case 'penalty':
-      actor = { ...point(s, e, ease(phase(t, 0.4, 0.8))), pose: 'ready', flip }
+    case 'penalty': {
+      const qb = home('qb')
+      const walked = { x: qb.x + e.x - s.x, y: qb.y }
+      moves.qb = (tt) => ({ ...point(qb, walked, ease(phase(tt, 0.4, 0.8))), pose: 'ready', flip })
       if (t > 0.2) pop = popup(FOOTBALL_POPUPS.penalty, s, 'flag')
       break
+    }
     default:
       break
   }
 
+  const holder = holderAt(holders, t)
+  const carrier = moves[holder]?.(t) ?? { ...home(holder) }
+  const focus = ball ?? carrier
+  const live = LIVE_FOOTBALL.has(play.kind)
+  // off the ball, players close in on it, the defense harder than the offense
+  const drift = (c) => {
+    const defending = c.side !== play.side
+    const k = live ? (defending ? 0.7 : 0.3) * ease(phase(t, 0.1, 0.95)) : 0
+    if (k < 0.01) return { ...c.home, pose: 'ready', flip: c.flip }
+    const spread = defending ? 0.4 : 0.5
+    const target = { x: focus.x + (c.home.x - s.x) * spread, y: focus.y + (c.home.y - s.y) * (spread + 0.1) }
+    return { ...point(c.home, target, k), pose: 'run', flip: target.x < c.home.x }
+  }
+  const players = assemble({ sport: 'football', cast, moves, holders, t, drift })
+  const actor = players.find((p) => p.role === holder)
+
   return {
     actor,
+    players,
     ball,
     popup: pop,
     banner: banner(play, t, FOOTBALL_TITLES[play.kind] ?? 'SCORE!'),
@@ -266,22 +334,40 @@ function dunkFrame(play, t, { hoop, dir, flip, spot }) {
   }
 }
 
+const LIVE_BASKETBALL = new Set([...Object.keys(SHOT_TITLES), 'rebound', 'turnover'])
+const PASS = [0.18, 0.34] // an assist leaves the passer's hands, then reaches the shooter
+
+// Off the rim toward the rebounder, who has it at t = 0.3
+function reboundBall(t, rim, spot) {
+  if (t >= 0.3) return null
+  const k = phase(t, 0, 0.3)
+  return { ...point(rim, spot, k), lift: lerp(RIM, 0.15, k) + Math.sin(Math.PI * k) * 0.08 }
+}
+
 function basketballFrame(play, t) {
   const dir = attackDir(play.side)
   const flip = dir < 0
   const hoop = hoopFor(play.side)
   const side = dir > 0 ? 'right' : 'left'
   const spot = play.spot ?? { x: 0.5, y: 0.5 }
+  const shot = play.kind in SHOT_TITLES
+  const { cast, hoop: rim, attackers } = basketballCast(play, playHoop(play, shot), spot)
+  const passer = play.assisted && shot && play.kind !== 'free-throw' ? (cast.some((c) => c.role === 'pg') ? 'pg' : 'w1') : null
+  const passerHome = passer && cast.find((c) => c.role === passer).home
   let actor = { ...spot, pose: 'ready', flip }
   let ball = null
   let pop = null
   let hits = []
   let dip = 0
+  let holders = [['actor', 0]]
+  const moves = { actor: () => actor }
 
-  if (play.kind in SHOT_TITLES) {
+  if (shot) {
     const approach = play.kind === 'free-throw' ? spot : { x: spot.x - dir * 0.14, y: lerp(0.5, spot.y, 0.5) }
+    const toSpot = (tt) => point(approach, spot, ease(phase(tt, 0, 0.4)))
     if (t < 0.4) {
-      actor = { ...point(approach, spot, ease(phase(t, 0, 0.4))), pose: play.kind === 'free-throw' ? 'ready' : 'dribble', flip }
+      const waiting = play.kind === 'free-throw' || (passer && t < PASS[1])
+      actor = { ...toSpot(t), pose: waiting ? 'ready' : 'dribble', flip }
     } else if (play.kind === 'dunk') {
       ;({ actor, ball, hits, dip } = dunkFrame(play, t, { hoop, dir, flip, spot }))
     } else {
@@ -289,9 +375,19 @@ function basketballFrame(play, t) {
       ball = shotBall(play, t, hoop, dir)
       if (!play.blocked) hits = [play.made ? { at: RIM_AT + 0.01, net: 1, board: 1 } : { at: RIM_AT, net: 0.25, board: 0.8 }]
     }
+    if (passer) {
+      moves[passer] = (tt) => ({ ...passerHome, pose: tt < PASS[0] ? 'dribble' : 'ready', flip })
+      holders = [[passer, 0], ['actor', PASS[1]]]
+      if (t >= PASS[0] && t < PASS[1]) {
+        const k = phase(t, PASS[0], PASS[1])
+        ball = { ...point(passerHome, toSpot(PASS[1]), k), lift: 0.12 + Math.sin(Math.PI * k) * 0.04 }
+      }
+    }
     if (!play.made && t > 0.75) pop = popup(play.blocked ? 'BLOCKED!' : 'MISS', hoop, 'muted')
   } else if (play.kind === 'rebound') {
     actor = { ...spot, pose: t < 0.3 ? 'ready' : t < 0.7 ? 'dunk' : 'ready', flip }
+    ball = reboundBall(t, rim, spot)
+    holders = [['actor', 0.3]]
     if (t > 0.3) pop = popup('REBOUND', spot)
   } else if (play.kind === 'turnover') {
     actor = { ...spot, pose: 'dribble', flip }
@@ -300,8 +396,18 @@ function basketballFrame(play, t) {
     if (t > 0.3) pop = popup('FOUL', spot, 'flag')
   }
 
+  const focus = ball ?? actor
+  const live = LIVE_BASKETBALL.has(play.kind) && play.kind !== 'free-throw'
+  // defenders sag toward the ball; the offense barely moves
+  const drift = (c) => {
+    const k = live ? (c.side === attackers ? 0.08 : 0.3) * ease(phase(t, 0, 0.8)) : 0
+    return { ...point(c.home, focus, k), pose: 'ready', flip: c.flip }
+  }
+  const players = assemble({ sport: 'basketball', cast, moves, holders, t, drift })
+
   return {
-    actor,
+    actor: players.find((p) => p.role === 'actor'),
+    players,
     ball,
     popup: pop,
     banner: banner(play, t, SHOT_TITLES[play.kind] ?? 'BUCKET!'),

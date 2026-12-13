@@ -5,9 +5,12 @@ import { yardToX, hoopFor, SPORTS } from '../surfaces.js'
 const fb = (over) => ({ id: '1', period: 1, clock: '10:00', side: 'home', text: '', scoring: null, lane: 0.5, ...over })
 
 describe('frameAt: football', () => {
-  it('runs the carrier from the snap to the tackle', () => {
+  it('hands off from the QB to the back, who runs to the tackle', () => {
     const play = fb({ kind: 'run', start: 30, end: 42, down: 1, distance: 10 })
-    expect(frameAt('football', play, 0).actor).toMatchObject({ x: yardToX(30), pose: 'ready', flip: false })
+    const snap = frameAt('football', play, 0).actor
+    expect(snap).toMatchObject({ role: 'qb', pose: 'ready', flip: false, size: 1 })
+    expect(snap.x).toBeCloseTo(yardToX(25)) // shotgun, five yards back
+    expect(frameAt('football', play, 0.5).actor.role).toBe('rb')
     expect(frameAt('football', play, 0.5).actor.pose).toBe('run')
     const mid = frameAt('football', play, 0.5).actor.x
     expect(mid).toBeGreaterThan(yardToX(30))
@@ -74,7 +77,13 @@ describe('frameAt: football', () => {
     expect(frameAt('football', punt, 0.1).actor.pose).toBe('ready')
     expect(frameAt('football', punt, 0.5)).toMatchObject({ actor: { pose: 'kick' } })
     expect(frameAt('football', punt, 0.5).ball.lift).toBeGreaterThan(0.3)
-    expect(frameAt('football', fb({ kind: 'kickoff', start: 35, end: 75 }), 0.9).ball.x).toBeCloseTo(yardToX(75))
+    const kickoff = fb({ kind: 'kickoff', start: 35, end: 75 })
+    expect(frameAt('football', kickoff, 0.84).ball.x).toBeCloseTo(yardToX(75), 1)
+    // the returner has it once it comes down
+    const caught = frameAt('football', kickoff, 1)
+    expect(caught.ball).toBeNull()
+    expect(caught.actor).toMatchObject({ role: 'ret', side: 'away', size: 1 })
+    expect(caught.actor.x).toBeCloseTo(yardToX(75))
   })
 
   it('celebrates a touchdown in the end zone with a scoring banner', () => {
@@ -88,7 +97,8 @@ describe('frameAt: football', () => {
 
   it('splits field goals through the uprights, or wide when missed', () => {
     const fg = fb({ kind: 'field-goal', start: 75, end: 110, made: true, scoring: { points: 3 } })
-    expect(frameAt('football', fg, 0.3).actor).toMatchObject({ pose: 'kick', x: yardToX(68) })
+    expect(frameAt('football', fg, 0.3).actor.pose).toBe('kick')
+    expect(frameAt('football', fg, 0.3).actor.x).toBeCloseTo(yardToX(68))
     expect(frameAt('football', fg, 0.3).markers.scrimmage).toBeCloseTo(yardToX(75))
     const good = frameAt('football', fg, 1)
     expect(good.ball.x).toBeCloseTo(SPORTS.football.posts[1])

@@ -170,6 +170,7 @@ export function basketballReplay(play, sides) {
     spot: x != null && y != null ? { x, y } : null,
     made: play?.shootingPlay === true ? play?.scoringPlay === true : null,
     blocked: / blocks /i.test(str(play?.text, 240) ?? ''),
+    assisted: play?.scoringPlay === true && /\bassists?\)/i.test(str(play?.text, 240) ?? ''),
     offensive: kind === 'rebound' && /offensive/i.test(str(play?.type?.text, 64) ?? ''),
     athleteId: athlete(play?.participants?.[0]?.athlete?.id),
   }

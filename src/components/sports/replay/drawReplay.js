@@ -67,10 +67,10 @@ function drawBases(ctx, onBase, bases, w, h) {
   })
 }
 
-function drawActor(ctx, { cfg, sport, sprite, frame, color, number, w, h }) {
-  const { actor } = frame
+function drawActor(ctx, { cfg, sport, sprite, actor, color, number, w, h }) {
   const { frameWidth: fw, frameHeight: fh } = cfg.sprite
-  const scale = (cfg.actorHeight * h) / fh
+  const size = actor.size ?? 1
+  const scale = (cfg.actorHeight * h * size) / fh
   const dw = Math.round(fw * scale)
   const dh = Math.round(fh * scale)
   const x = Math.round(actor.x * w)
@@ -78,9 +78,9 @@ function drawActor(ctx, { cfg, sport, sprite, frame, color, number, w, h }) {
   // off the floor (a dunk), the ring stays down as a shadow
   const top = y - dh - Math.round((actor.lift ?? 0) * h)
 
-  // Team-colored ring under the feet says whose play it is
+  // Team-colored ring under the feet; the one with the ball wears it brightest
   ctx.fillStyle = color
-  ctx.globalAlpha = 0.75
+  ctx.globalAlpha = size < 1 ? 0.45 : 0.75
   ctx.beginPath()
   ctx.ellipse(x, y - 2, dw * 0.38, dw * 0.12, 0, 0, Math.PI * 2)
   ctx.fill()
@@ -330,7 +330,23 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
   // the scorer wears their number once the score lands
   const jersey = frame.banner?.player?.jersey
   const number = jersey && { text: jersey, color: numberInk(kits?.[team]) }
-  drawActor(ctx, { cfg, sport, sprite: images.kits?.[team] ?? images.sprite, frame, color: colors[team], number, w, h })
+  // small players back to front, then the ones with the ball on top
+  const players = frame.players ?? [{ ...frame.actor, side: team }]
+  const order = [...players].sort((a, b) => a.size - b.size || a.y - b.y)
+  for (const p of order) {
+    const kit = colors[p.side] ? p.side : team
+    const isActor = p === frame.actor || !frame.players
+    drawActor(ctx, {
+      cfg,
+      sport,
+      sprite: images.kits?.[kit] ?? images.sprite,
+      actor: p,
+      color: colors[kit],
+      number: isActor ? number : null,
+      w,
+      h,
+    })
+  }
   drawBall(ctx, sport, frame.ball, w, h)
   hoops.forEach((g) => drawHoopFront(ctx, g))
   const banner = frame.banner

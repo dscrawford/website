@@ -36,6 +36,12 @@ function draw(sport, play, t, images = {}, prev = null) {
   return ctx
 }
 
+// The translate before the last sprite draw: the player with the ball goes on top
+function actorTranslate(ctx, sprite) {
+  const last = ctx.calls.findLastIndex((c) => c.fn === 'drawImage' && c.args[0] === sprite)
+  return ctx.calls.slice(0, last).findLast((c) => c.fn === 'translate')
+}
+
 describe('drawReplay', () => {
   const run = { id: '1', side: 'home', kind: 'run', start: 30, end: 40, down: 1, distance: 10, scoring: null }
 
@@ -64,6 +70,16 @@ describe('drawReplay', () => {
     // 'run' is the second frame of the strip
     expect(images[1].args[1]).toBe(SPORTS.football.sprite.frameWidth)
     expect(ctx.imageSmoothingEnabled).toBe(false)
+  })
+
+  it('draws all 22 players, the ball carrier full size and the rest at 40%', () => {
+    const sprite = img(365, 96)
+    const draws = draw('football', run, 0.5, { sprite }).calls.filter((c) => c.fn === 'drawImage' && c.args[0] === sprite)
+    expect(draws).toHaveLength(22)
+    const { frameWidth, frameHeight } = SPORTS.football.sprite
+    const full = Math.round(frameWidth * ((SPORTS.football.actorHeight * SPORTS.football.surface.height) / frameHeight))
+    expect(draws.at(-1).args[7]).toBe(full)
+    for (const d of draws.slice(0, -1)) expect(d.args[7]).toBeCloseTo(full * 0.4, -1)
   })
 
   it('falls back to flat shapes while art is still loading', () => {
@@ -121,8 +137,11 @@ describe('drawReplay', () => {
       draw('football', { ...run, side }, 0.5, { sprite: white, kits: { home, away } })
         .calls.filter((c) => c.fn === 'drawImage')
         .map((c) => c.args[0])
-    expect(sprites('home')).toEqual([home])
-    expect(sprites('away')).toEqual([away])
+    // both teams take the field; the side with the ball is drawn last, on top
+    expect(new Set(sprites('home'))).toEqual(new Set([home, away]))
+    expect(sprites('home').at(-1)).toBe(home)
+    expect(sprites('away').at(-1)).toBe(away)
+    expect(sprites('home')).not.toContain(white)
     expect(draw('football', run, 0.5, { sprite: white }).calls.find((c) => c.fn === 'drawImage').args[0]).toBe(white)
   })
 
@@ -213,7 +232,8 @@ describe('drawReplay', () => {
 
     it('lifts the dunker off the floor while the ring stays down', () => {
       const dunk = bb({ kind: 'dunk', spot: { x: 0.8, y: 0.5 }, scoring: { points: 2 } })
-      const y = (t) => draw('basketball', dunk, t, { sprite: img(280, 96) }).calls.find((c) => c.fn === 'translate').args[1]
+      const sprite = img(280, 96)
+      const y = (t) => actorTranslate(draw('basketball', dunk, t, { sprite }), sprite).args[1]
       expect(y(0.7)).toBeLessThan(y(1) - 5)
     })
   })
