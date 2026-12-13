@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { sportConfig } from './surfaces.js'
 import { fromFeed } from './fromFeed.js'
-import { frameAt, playDuration } from './frame.js'
+import { frameAt, playDuration, scoreHold, SCORE_AT } from './frame.js'
 import { drawReplay, teamColors } from './drawReplay.js'
 import { replayReducer, initialReplay, SPEEDS } from './replayState.js'
 import './PlayByPlay.css'
@@ -68,13 +68,21 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos }) {
     }
     const reduced = prefersReducedMotion()
     const duration = playDuration(play) / state.speed
+    const hold = scoreHold(sport, play, state.speed)
+    let landed = false
     let raf = 0
     let start = null
     const step = (now) => {
       start ??= now
-      const t = (now - start) / duration
+      const elapsed = now - start
+      const t = elapsed / duration
       if (!reduced) draw(Math.min(1, t))
-      if (t >= 1) dispatch({ type: 'advance' })
+      if (play?.scoring && !landed && (reduced || t >= SCORE_AT)) {
+        landed = true
+        dispatch({ type: 'land' })
+      }
+      // after a score, hold the final frame so it can be read
+      if (elapsed >= duration + hold) dispatch({ type: 'advance' })
       else raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
@@ -173,7 +181,12 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
     return <p className="box-status">{loading ? 'Loading play-by-play...' : 'Play-by-play not available yet.'}</p>
   }
 
-  const play = plays[Math.min(state.index, plays.length - 1)]
+  const index = Math.min(state.index, plays.length - 1)
+  const play = plays[index]
+  // While a scoring play runs, keep the old score up until it lands
+  const pending = state.playing && play.scoring && !state.landed
+  const shown = pending ? (plays[index - 1] ?? { awayScore: 0, homeScore: 0 }) : play
+  const justScored = state.playing && play.scoring && state.landed
   return (
     <section className="pbp" aria-label="Play-by-play replay">
       <div className="pbp-stage">
@@ -181,8 +194,8 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
       </div>
 
       <div className="pbp-hud">
-        <span className="pbp-hud-score" data-testid="pbp-score">
-          {teams.away} {play.awayScore} – {teams.home} {play.homeScore}
+        <span className={`pbp-hud-score${justScored ? ' pbp-hud-score--scored' : ''}`} data-testid="pbp-score">
+          {teams.away} {shown.awayScore} – {teams.home} {shown.homeScore}
         </span>
         <span className="pbp-hud-clock">{play.where}</span>
       </div>

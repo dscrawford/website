@@ -16,6 +16,13 @@ describe('replayReducer', () => {
     expect(run(initialReplay(0), { type: 'toggle' }).playing).toBe(false)
   })
 
+  it('marks the moment a play scores, forgetting it on the next play', () => {
+    const s = run(initialReplay(5), { type: 'toggle' }, { type: 'land' })
+    expect(s.landed).toBe(true)
+    expect(run(s, { type: 'advance' }).landed).toBe(false)
+    expect(run(s, { type: 'seek', index: 3 }).landed).toBe(false)
+  })
+
   it('resumes mid-game from the current play', () => {
     const s = run(initialReplay(5), { type: 'seek', index: 2 }, { type: 'toggle' })
     expect(s).toMatchObject({ index: 2, playing: true })

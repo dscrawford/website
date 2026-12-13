@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { frameAt, playDuration } from '../frame.js'
+import { frameAt, playDuration, scoreHold, SCORE_AT } from '../frame.js'
 import { yardToX, hoopFor, SPORTS } from '../surfaces.js'
 
 const fb = (over) => ({ id: '1', period: 1, clock: '10:00', side: 'home', text: '', scoring: null, lane: 0.5, ...over })
@@ -57,7 +57,7 @@ describe('frameAt: football', () => {
     expect(frameAt('football', td, 0.3).banner).toBeNull()
     const end = frameAt('football', td, 1)
     expect(end.actor.pose).toBe('celebrate')
-    expect(end.banner).toEqual({ title: 'TOUCHDOWN!', side: 'home', player: { name: 'KC RB' }, points: 6 })
+    expect(end.banner).toEqual({ title: 'TOUCHDOWN!', side: 'home', player: { name: 'KC RB' }, points: 6, score: { home: 0, away: 0 } })
     expect(frameAt('football', { ...td, via: 'pass' }, 0.1).actor.pose).toBe('throw')
   })
 
@@ -188,5 +188,36 @@ describe('frameAt edges', () => {
     expect(playDuration(null)).toBe(0)
     expect(playDuration({ scoring: { points: 6 } })).toBeGreaterThan(playDuration({ kind: 'run' }))
     expect(playDuration({ kind: 'end-period' })).toBeLessThan(playDuration({ kind: 'run' }))
+  })
+
+  it('puts the new score on the banner once the score lands', () => {
+    const td = fb({ kind: 'touchdown', start: 80, end: 105, scoring: { points: 6 }, homeScore: 13, awayScore: 7 })
+    expect(frameAt('football', td, 1).banner.score).toEqual({ home: 13, away: 7 })
+    expect(frameAt('football', td, SCORE_AT - 0.01).banner).toBeNull()
+  })
+})
+
+describe('scoreHold', () => {
+  const scoring = { scoring: { points: 2 } }
+
+  it('holds only after scoring plays', () => {
+    expect(scoreHold('football', null, 1)).toBe(0)
+    expect(scoreHold('football', { kind: 'run' }, 1)).toBe(0)
+    expect(scoreHold('hockey', scoring, 1)).toBe(0)
+  })
+
+  it('holds longer for low-scoring sports', () => {
+    expect(scoreHold('football', scoring, 1)).toBe(2500)
+    expect(scoreHold('baseball', scoring, 1)).toBe(2000)
+    expect(scoreHold('basketball', scoring, 1)).toBe(1000)
+  })
+
+  it('shortens with speed but stays readable at 4x', () => {
+    for (const sport of ['football', 'baseball', 'basketball']) {
+      expect(scoreHold(sport, scoring, 2)).toBeLessThan(scoreHold(sport, scoring, 1))
+    }
+    expect(scoreHold('football', scoring, 4)).toBe(1800)
+    expect(scoreHold('baseball', scoring, 4)).toBe(1400)
+    expect(scoreHold('basketball', scoring, 4)).toBe(700)
   })
 })

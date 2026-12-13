@@ -92,6 +92,29 @@ test.describe('Play-by-play replay', () => {
     await expect(list.getByRole('button')).toHaveCount(4)
   })
 
+  test('holds on a basket long enough to read the score at 4x', async ({ page }) => {
+    await page.clock.install()
+    await page.goto('/sports/501?tab=plays')
+    await page.clock.pauseAt(new Date('2030-01-01T00:00:00Z'))
+    const replay = page.getByRole('region', { name: 'Play-by-play replay' })
+    const slider = replay.getByRole('slider', { name: 'Replay position' })
+    const score = replay.getByTestId('pbp-score')
+
+    await replay.getByRole('button', { name: '4×' }).click()
+    await replay.getByRole('list', { name: 'Plays' }).getByRole('button', { name: /driving layup/ }).click()
+    await replay.getByRole('button', { name: 'Play replay' }).click()
+    await expect(score).toHaveText('BOS 0 – DET 0')
+
+    // the layup is 0.8s at 4x; the score stays up for at least 0.7s more
+    await page.clock.runFor(1300)
+    await expect(slider).toHaveValue('1')
+    await expect(score).toHaveText('BOS 0 – DET 2')
+    await expect(score).toHaveClass(/pbp-hud-score--scored/)
+
+    await page.clock.runFor(400)
+    await expect(slider).toHaveValue('2')
+  })
+
   test('play runs the game forward and pause stops it', async ({ page }) => {
     await page.goto('/sports/501?tab=plays')
     const replay = page.getByRole('region', { name: 'Play-by-play replay' })

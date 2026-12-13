@@ -29,6 +29,31 @@
   color: #e0e0e0;
 }
 
+.pbp-hud-score {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.pbp-hud-score--scored {
+  color: #ffd400;
+  background: rgba(255, 212, 0, 0.12);
+  animation: pbp-score-pulse 0.6s ease-out;
+}
+
+@keyframes pbp-score-pulse {
+  from {
+    transform: scale(1.25);
+    background: rgba(255, 212, 0, 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pbp-hud-score--scored {
+    animation: none;
+  }
+}
+
 .pbp-hud-clock {
   font-size: 11px;
   color: #8888aa;

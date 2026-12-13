@@ -108,12 +108,76 @@ describe('PlayByPlay', () => {
     tick(5000)
     tick(5500)
     expect(current().textContent).toContain('TOUCHDOWN')
+    // 0.8s of touchdown at 4x, then at least 1.8s on the score
     tick(6000)
-    tick(7000)
-    tick(8000)
     tick(9000)
     expect(current().textContent).toContain('field goal')
+    tick(10000)
+    tick(13000)
+    expect(current().textContent).toContain('field goal')
     expect(screen.getByRole('button', { name: 'Play replay' })).toBeTruthy()
+  })
+
+  it('holds on a score long enough to read it, even at 4x', () => {
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: /runs for 5 yards/ }))
+    fireEvent.click(screen.getByRole('button', { name: '4×' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    tick(0)
+    tick(500)
+    expect(current().textContent).toContain('TOUCHDOWN')
+    tick(1000)
+    tick(1800) // play over at 800ms; the hold keeps it up
+    tick(3500)
+    expect(current().textContent).toContain('TOUCHDOWN')
+    tick(3600)
+    expect(current().textContent).toContain('field goal')
+  })
+
+  it("keeps the score hidden until the play scores, then flags it", () => {
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: /runs for 5 yards/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    tick(0)
+    tick(1700) // onto the touchdown
+    const score = screen.getByTestId('pbp-score')
+    tick(2000)
+    expect(score.textContent).toBe('BUF 0 – KC 0')
+    expect(score.className).not.toContain('pbp-hud-score--scored')
+    tick(1700 + 3200 * 0.7)
+    expect(score.textContent).toBe('BUF 7 – KC 0')
+    expect(score.className).toContain('pbp-hud-score--scored')
+    // paused shows the outcome straight away
+    fireEvent.click(screen.getByRole('button', { name: 'Next play' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause replay' }))
+    expect(score.textContent).toBe('BUF 7 – KC 3')
+  })
+
+  it('lets the user skip a hold or pause during it', () => {
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    tick(0)
+    tick(4000) // in the hold
+    fireEvent.click(screen.getByRole('button', { name: 'Pause replay' }))
+    tick(99999)
+    expect(current().textContent).toContain('TOUCHDOWN')
+    fireEvent.click(screen.getByRole('button', { name: 'Next play' }))
+    expect(current().textContent).toContain('field goal')
+  })
+
+  it('holds on scores under reduced motion too', () => {
+    window.matchMedia = () => ({ matches: true })
+    renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    tick(0)
+    expect(screen.getByTestId('pbp-score').textContent).toBe('BUF 7 – KC 0')
+    tick(3300)
+    expect(current().textContent).toContain('TOUCHDOWN')
+    tick(5700)
+    expect(current().textContent).toContain('field goal')
+    delete window.matchMedia
   })
 
   it('pauses on demand', () => {
