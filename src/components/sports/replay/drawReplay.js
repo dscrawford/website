@@ -26,6 +26,31 @@ function drawLines(ctx, frame, w, h) {
   ctx.globalAlpha = 1
 }
 
+function drawTrail(ctx, trail, color, w, h) {
+  if (!trail) return
+  const y = Math.round(trail.from.y * h) - 2
+  const x0 = trail.from.x * w
+  const x1 = trail.to.x * w
+  ctx.save()
+  ctx.lineCap = 'round'
+  // round caps on near-zero dashes make dots; the dark pass outlines them on the grass
+  for (const [style, width] of [['rgba(10, 10, 26, 0.6)', 8], [color, 5]]) {
+    ctx.strokeStyle = style
+    ctx.fillStyle = style
+    ctx.lineWidth = width
+    ctx.setLineDash([0.1, 11])
+    ctx.beginPath()
+    ctx.moveTo(x0, y)
+    ctx.lineTo(x1, y)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.beginPath()
+    ctx.arc(x0, y, width - 1, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
 function drawBases(ctx, onBase, bases, w, h) {
   onBase.forEach((on, i) => {
     if (!on) return
@@ -301,6 +326,7 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
   drawLines(ctx, frame, w, h)
   if (frame.markers?.onBase && cfg.bases) drawBases(ctx, frame.markers.onBase, cfg.bases, w, h)
   const team = colors[side] ? side : 'home'
+  drawTrail(ctx, frame.trail, colors[team], w, h)
   // the scorer wears their number once the score lands
   const jersey = frame.banner?.player?.jersey
   const number = jersey && { text: jersey, color: numberInk(kits?.[team]) }
