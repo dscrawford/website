@@ -32,7 +32,7 @@ function drawEndZones(ctx, { cfg, ends, w, h }) {
     const width = (b - a) * w
     const cx = x + width / 2
     const cy = top + height / 2
-    ctx.globalAlpha = 0.45
+    ctx.globalAlpha = 0.65
     ctx.fillStyle = color
     ctx.fillRect(x, top, width, height)
     ctx.globalAlpha = 1
