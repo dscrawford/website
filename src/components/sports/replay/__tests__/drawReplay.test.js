@@ -13,7 +13,7 @@ function fakeCtx() {
     get(target, key) {
       if (key === 'calls') return calls
       if (key in target) return target[key]
-      return (...args) => calls.push({ fn: key, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, globalAlpha: target.globalAlpha })
+      return (...args) => calls.push({ fn: key, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, globalAlpha: target.globalAlpha, smooth: target.imageSmoothingEnabled })
     },
     set(target, key, value) {
       target[key] = value
@@ -30,9 +30,9 @@ const colors = { home: kits.home.primary, away: kits.away.primary }
 const names = (ctx) => ctx.calls.map((c) => c.fn)
 const texts = (ctx) => ctx.calls.filter((c) => c.fn === 'fillText').map((c) => c.args[0])
 
-function draw(sport, play, t, images = {}, prev = null) {
+function draw(sport, play, t, images = {}, prev = null, scale) {
   const ctx = fakeCtx()
-  drawReplay(ctx, { sport, cfg: SPORTS[sport], images, frame: frameAt(sport, play, t, prev), side: play.side, teams, colors, kits })
+  drawReplay(ctx, { sport, cfg: SPORTS[sport], images, frame: frameAt(sport, play, t, prev), side: play.side, teams, colors, kits, scale })
   return ctx
 }
 
@@ -264,6 +264,69 @@ describe('drawReplay', () => {
         expect(decals[0].x).toBeLessThan(BW / 2)
         expect(decals[1].x).toBeGreaterThan(BW / 2)
       })
+    })
+  })
+
+  it('draws in surface units at any backing scale', () => {
+    const at = (scale) => draw('football', run, 0.5, {}, null, scale).calls.find((c) => c.fn === 'setTransform').args
+    expect(at(3)).toEqual([3, 0, 0, 3, 0, 0])
+    expect(at(undefined)).toEqual([1, 0, 0, 1, 0, 0])
+  })
+
+  describe("the scorer's face", () => {
+    const td = { ...run, kind: 'touchdown', start: 80, end: 100, scoring: { points: 6 } }
+    const head = img(350, 254)
+    const sprite = img(365, 96)
+    const faces = (ctx) => ctx.calls.filter((c) => c.fn === 'drawImage' && c.args[0] === head)
+    const centre = (c) => [c.args[5] + c.args[7] / 2, c.args[6] + c.args[8] / 2]
+
+    // Where a pose's head lands on the surface, mirrored for a flipped actor
+    function headSpot(play) {
+      const { sprite: s, heads, actorHeight, surface } = SPORTS.football
+      const { actor } = frameAt('football', play, 1)
+      const scale = (actorHeight * surface.height) / s.frameHeight
+      const dw = Math.round(s.frameWidth * scale)
+      const dx = (heads[actor.pose][0] - s.frameWidth / 2) * (dw / s.frameWidth)
+      const top = Math.round(actor.y * surface.height) - Math.round(s.frameHeight * scale)
+      return [Math.round(actor.x * surface.width) + (actor.flip ? -dx : dx), top + heads[actor.pose][1] * scale]
+    }
+
+    it('is a smoothed, square crop of the photo so it is neither blocky nor squashed', () => {
+      const [banner] = faces(draw('football', td, 1, { headshot: head, sprite }))
+      // the middle 254px of a 350x254 headshot
+      expect(banner.args.slice(1, 5)).toEqual([48, 0, 254, 254])
+      expect(banner.smooth).toBe(true)
+    })
+
+    it("sits on the sprite's head once the score lands", () => {
+      expect(faces(draw('football', td, SCORE_AT - 0.05, { headshot: head, sprite }))).toHaveLength(0)
+      const ctx = draw('football', td, 1, { headshot: head, sprite })
+      expect(faces(ctx)).toHaveLength(2)
+      const [x, y] = headSpot(td)
+      expect(faces(ctx).some((c) => Math.abs(centre(c)[0] - x) < 1 && Math.abs(centre(c)[1] - y) < 1)).toBe(true)
+    })
+
+    it('mirrors the head spot, not the photo, when the scorer runs left', () => {
+      const away = { ...td, side: 'away', start: 20, end: 0 }
+      expect(frameAt('football', away, 1).actor.flip).toBe(true)
+      const ctx = draw('football', away, 1, { headshot: head, sprite })
+      const [x] = headSpot(away)
+      expect(faces(ctx).some((c) => Math.abs(centre(c)[0] - x) < 1)).toBe(true)
+      expect(faces(ctx).every((c) => c.args[7] > 0)).toBe(true)
+    })
+
+    it('falls back to the team logo, and skips plays that do not score', () => {
+      const logo = img(500, 500)
+      const withLogo = draw('football', td, 1, { sprite, logos: { home: logo } })
+      const logos = (ctx) => ctx.calls.filter((c) => c.fn === 'drawImage' && c.args[0] === logo).length
+      // banner and head, on top of the end-zone decal every frame has
+      expect(logos(withLogo) - logos(draw('football', run, 1, { sprite, logos: { home: logo } }))).toBe(2)
+      expect(faces(draw('football', run, 1, { headshot: head, sprite }))).toHaveLength(0)
+    })
+
+    it('stays on the banner alone when the other side scores, as on a safety', () => {
+      const safety = { ...run, kind: 'safety', start: 5, end: -2, scorer: 'away', scoring: { points: 2 } }
+      expect(faces(draw('football', safety, 1, { headshot: head, sprite }))).toHaveLength(1)
     })
   })
 

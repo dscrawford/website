@@ -113,7 +113,11 @@ function drawBases(ctx, onBase, bases, w, h) {
   })
 }
 
-function drawActor(ctx, { cfg, sport, sprite, actor, color, number, w, h }) {
+// The scorer's face as a big head on the sprite, sized off the surface so it
+// reads at a glance whatever the sprite scale
+const BIG_HEAD = 0.045
+
+function drawActor(ctx, { cfg, sport, sprite, actor, color, number, w, h, face, abbreviation }) {
   const { frameWidth: fw, frameHeight: fh } = cfg.sprite
   const size = actor.size ?? 1
   const scale = (cfg.actorHeight * h * size) / fh
@@ -135,19 +139,23 @@ function drawActor(ctx, { cfg, sport, sprite, actor, color, number, w, h }) {
   if (!ready(sprite)) {
     ctx.fillStyle = color
     ctx.fillRect(x - 6, top, 12, dh)
-    return
+  } else {
+    ctx.save()
+    ctx.translate(x, top)
+    if (actor.flip) ctx.scale(-1, 1)
+    ctx.drawImage(sprite, poseIndex(sport, actor.pose) * fw, 0, fw, fh, -dw / 2, 0, dw, dh)
+    ctx.restore()
   }
-  ctx.save()
-  ctx.translate(x, top)
-  if (actor.flip) ctx.scale(-1, 1)
-  ctx.drawImage(sprite, poseIndex(sport, actor.pose) * fw, 0, fw, fh, -dw / 2, 0, dw, dh)
-  ctx.restore()
 
-  // the number is drawn upright, so only its spot is mirrored
+  // the number and face are drawn upright, so only their spots are mirrored
+  const mirror = (px) => (px - fw / 2) * scale * (actor.flip ? -1 : 1)
   const chest = number && cfg.chest?.[actor.pose]
-  if (!chest) return
-  const dx = (chest[0] - fw / 2) * scale * (actor.flip ? -1 : 1)
-  pixelText(ctx, number.text, x + dx, top + chest[1] * scale, { size: Math.max(8, Math.round(dh * 0.15)), color: number.color })
+  if (chest) {
+    pixelText(ctx, number.text, x + mirror(chest[0]), top + chest[1] * scale, { size: Math.max(8, Math.round(dh * 0.15)), color: number.color })
+  }
+  if (!abbreviation) return
+  const [hx, hy] = cfg.heads[actor.pose] ?? cfg.heads[cfg.sprite.poses[0]]
+  drawFace(ctx, { x: x + mirror(hx), y: top + hy * scale, r: BIG_HEAD * h * size, color, face, abbreviation, ring: 2 })
 }
 
 function drawBall(ctx, sport, ball, w, h) {
@@ -190,20 +198,25 @@ function drawPopup(ctx, popup, w, h) {
 
 // The face icon: player headshot when the feed has one, else team logo, else
 // the abbreviation on the team color
-function drawFace(ctx, { x, y, r, color, face, abbreviation }) {
+function drawFace(ctx, { x, y, r, color, face, abbreviation, ring = 3 }) {
   ctx.save()
   ctx.beginPath()
   ctx.arc(x, y, r, 0, Math.PI * 2)
   ctx.fillStyle = color
   ctx.fill()
-  ctx.lineWidth = 3
+  ctx.lineWidth = ring
   ctx.strokeStyle = '#ffffff'
   ctx.stroke()
   ctx.clip()
   if (ready(face)) {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
-    ctx.drawImage(face, x - r, y - r, r * 2, r * 2)
+    // photos, unlike the pixel art, want smoothing; the centre square keeps
+    // a 350x254 headshot from being squashed into the circle
+    const side = Math.min(face.naturalWidth, face.naturalHeight)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(face, (face.naturalWidth - side) / 2, 0, side, side, x - r, y - r, r * 2, r * 2)
   } else {
     pixelText(ctx, abbreviation, x, y + 1, { size: Math.round(r * 0.62), color: '#ffffff' })
   }
@@ -415,10 +428,11 @@ function scoringEnds({ teams, colors, images }) {
   }))
 }
 
-/// Paints one replay frame onto a canvas sized to the surface art
-export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors, kits }) {
+/// Paints one replay frame onto a canvas `scale` times the surface art's size
+export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors, kits, scale = 1 }) {
   if (!ctx || !cfg) return
   const { width: w, height: h } = cfg.surface
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.imageSmoothingEnabled = false
   ctx.clearRect(0, 0, w, h)
   if (ready(images.surface)) ctx.drawImage(images.surface, 0, 0, w, h)
@@ -441,9 +455,13 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
   if (frame.markers?.onBase && cfg.bases) drawBases(ctx, frame.markers.onBase, cfg.bases, w, h)
   const team = colors[side] ? side : 'home'
   drawTrail(ctx, frame.trail, colors[team], w, h)
-  // the scorer wears their number once the score lands
-  const jersey = frame.banner?.player?.jersey
+  // once a score lands the scorer wears their number, and their face (not on
+  // a safety, where the scoring side isn't the one on the ball)
+  const banner = frame.banner
+  const jersey = banner?.player?.jersey
   const number = jersey && { text: jersey, color: numberInk(kits?.[team]) }
+  const face = banner && (images.headshot ?? images.logos?.[banner.side])
+  const head = banner?.side === side && { face, abbreviation: teams[banner.side] }
   // small players back to front, then the ones with the ball on top
   const players = frame.players ?? [{ ...frame.actor, side: team }]
   const order = [...players].sort((a, b) => a.size - b.size || a.y - b.y)
@@ -459,13 +477,12 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
       number: isActor ? number : null,
       w,
       h,
+      ...(isActor && head),
     })
   }
   drawBall(ctx, sport, frame.ball, w, h)
   hoops.forEach((g) => drawHoopFront(ctx, g))
-  const banner = frame.banner
   // the banner sits where popups float, and says more
   if (!banner) drawPopup(ctx, frame.popup, w, h)
-  const face = banner && (images.headshot ?? images.logos?.[banner.side])
   drawBanner(ctx, { banner, teams, colors, face, w, h, at: cfg.banner })
 }
