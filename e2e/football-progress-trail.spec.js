@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { teamColors } from '../src/components/sports/replay/drawReplay.js'
+import { teamKits } from '../src/components/sports/replay/kit.js'
 import { yardToX } from '../src/components/sports/replay/surfaces.js'
 
 const GAME = {
@@ -61,7 +61,7 @@ test('a gaining play leaves a dotted trail from the snap to the tackle', async (
   await page.goto('/sports/701?tab=plays')
   const replay = page.getByRole('region', { name: 'Play-by-play replay' })
   const canvas = replay.locator('canvas')
-  const rgb = hex(teamColors('KC', 'BUF').home)
+  const rgb = hex(teamKits('KC', 'BUF').home.primary)
 
   // Paused on the last play: a loss, so no trail
   await expect(canvas).toHaveAttribute('aria-label', /loss of 8/)

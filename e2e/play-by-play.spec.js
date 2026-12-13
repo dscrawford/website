@@ -30,10 +30,12 @@ const PLAYS = {
       subtitle: null,
       team: null,
       plays: [
-        play('4', 'Jayson Tatum makes 26-foot three point jumper', { kind: 'three', side: 'away', spot: { x: 40, y: 24 }, made: true, blocked: false, player: { name: 'Jayson Tatum', headshot: null } }, { scoring: true, awayScore: 101, homeScore: 104, clock: '0:04' }),
+        play('4', 'Jayson Tatum makes 26-foot three point jumper', { kind: 'three', side: 'away', spot: { x: 40, y: 24 }, made: true, blocked: false, player: { name: 'Jayson Tatum', headshot: null, jersey: '0' } }, { scoring: true, awayScore: 101, homeScore: 104, clock: '0:04' }),
       ],
     },
   ],
+  // sample colors: Celtics green with a cyan trim found nowhere on the court
+  colors: { home: { color: '#c8102e', alternate: '#1d42ba' }, away: { color: '#007a33', alternate: '#00e5ff' } },
 }
 
 const BOX = {
@@ -164,5 +166,27 @@ test.describe('Play-by-play replay', () => {
 
     await replay.getByRole('button', { name: 'Previous play' }).click()
     await expect(replay.getByRole('button', { name: 'Next play' })).toBeEnabled()
+  })
+
+  // Canvas pixels within `tol` of a color
+  const pixelsNear = (canvas, [r, g, b], tol = 40) =>
+    canvas.evaluate(
+      (c, { r, g, b, tol }) => {
+        const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height)
+        let n = 0
+        for (let i = 0; i < data.length; i += 4) {
+          if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < tol) n++
+        }
+        return n
+      },
+      { r, g, b, tol }
+    )
+
+  test("dresses the scorer in their team's colors, wearing their number", async ({ page }) => {
+    await page.goto('/sports/501?tab=plays')
+    const canvas = page.getByRole('region', { name: 'Play-by-play replay' }).locator('canvas')
+    // it opens on Tatum's three: a green kit with cyan trim and a cyan #0
+    await expect.poll(() => pixelsNear(canvas, [0, 122, 51], 60)).toBeGreaterThan(100)
+    expect(await pixelsNear(canvas, [0, 229, 255])).toBeGreaterThan(20)
   })
 })

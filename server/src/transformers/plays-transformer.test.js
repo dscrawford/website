@@ -208,7 +208,7 @@ describe('transformPlays: replay fields', () => {
         statistics: [
           {
             athletes: [
-              { athlete: { id: '4251', displayName: 'Paul George', headshot: { href: 'https://a.espncdn.com/i/headshots/nba/players/full/4251.png' } } },
+              { athlete: { id: '4251', displayName: 'Paul George', jersey: '13', headshot: { href: 'https://a.espncdn.com/i/headshots/nba/players/full/4251.png' } } },
               { athlete: { id: '77', displayName: 'Amon-Ra St. Brown', headshot: { href: 'https://a.espncdn.com/77.png' } } },
               { athlete: { id: '78', displayName: 'Jared Goff' } },
             ],
@@ -229,7 +229,7 @@ describe('transformPlays: replay fields', () => {
     const out = transformPlays({ header, boxscore, plays: [shot] }, 'basketball')
     const { replay } = out.groups[0].plays[0]
     expect(replay).toMatchObject({ kind: 'jumper', side: 'away', spot: { x: 30, y: 15 }, made: true })
-    expect(replay.player).toEqual({ name: 'Paul George', headshot: 'https://a.espncdn.com/i/headshots/nba/players/full/4251.png' })
+    expect(replay.player).toEqual({ name: 'Paul George', headshot: 'https://a.espncdn.com/i/headshots/nba/players/full/4251.png', jersey: '13' })
     expect(replay).not.toHaveProperty('athleteId')
     expect(Object.isFrozen(replay.player)).toBe(true)
   })
@@ -267,5 +267,22 @@ describe('transformPlays: replay fields', () => {
   it('leaves replay null for sports without one', () => {
     const out = transformPlays({ header, plays: [bbPlay('1', 1, 'Faceoff won')] }, 'hockey')
     expect(out.groups[0].plays[0].replay).toBeNull()
+  })
+})
+
+describe('transformPlays: team colors', () => {
+  const shot = bbPlay('1', 1, 'Jumper')
+
+  it('sends both teams’ uniform colors with the plays', () => {
+    const colored = structuredClone(header)
+    colored.competitions[0].competitors[0].team.color = '0076b6'
+    colored.competitions[0].competitors[0].team.alternateColor = 'bbbbbb'
+    const out = transformPlays({ header: colored, plays: [shot] }, 'basketball')
+    expect(out.colors).toEqual({ home: { color: '#0076b6', alternate: '#bbbbbb' }, away: null })
+    expect(Object.isFrozen(out.colors.home)).toBe(true)
+  })
+
+  it('leaves colors out when the feed has none', () => {
+    expect(transformPlays({ header, plays: [shot] }, 'basketball')).not.toHaveProperty('colors')
   })
 })

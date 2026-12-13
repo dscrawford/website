@@ -2,7 +2,8 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { sportConfig } from './surfaces.js'
 import { fromFeed } from './fromFeed.js'
 import { frameAt, playDuration, scoreHold, SCORE_AT } from './frame.js'
-import { drawReplay, teamColors } from './drawReplay.js'
+import { drawReplay } from './drawReplay.js'
+import { teamKits, kitSprite } from './kit.js'
 import { replayReducer, initialReplay, SPEEDS } from './replayState.js'
 import './PlayByPlay.css'
 
@@ -41,28 +42,35 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
 
-function ReplayCanvas({ sport, plays, state, dispatch, teams, logos }) {
+function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors }) {
   const cfg = sportConfig(sport)
   const canvasRef = useRef(null)
   const play = plays[state.index]
   const prev = plays[state.index - 1] ?? null
   const surface = useImage(cfg.surface.src)
   const sprite = useImage(cfg.sprite.src)
+  const kitMask = useImage(cfg.sprite.kit)
   const hoop = useImage(cfg.hoop?.src)
   const homeLogo = useImage(logos.home)
   const awayLogo = useImage(logos.away)
   const headshot = useImage(play?.player?.headshot)
-  const colors = useMemo(() => teamColors(teams.home, teams.away), [teams.home, teams.away])
+  const kits = useMemo(() => teamKits(teams.home, teams.away, feedColors), [teams.home, teams.away, feedColors])
+  const colors = useMemo(() => ({ home: kits.home.primary, away: kits.away.primary }), [kits])
+  // each side's strip is repainted once, not every frame
+  const kitSprites = useMemo(
+    () => ({ home: kitSprite(sprite, kitMask, kits.home), away: kitSprite(sprite, kitMask, kits.away) }),
+    [sprite, kitMask, kits]
+  )
 
   const images = useMemo(
-    () => ({ surface, sprite, hoop, headshot, logos: { home: homeLogo, away: awayLogo } }),
-    [surface, sprite, hoop, headshot, homeLogo, awayLogo]
+    () => ({ surface, sprite, kits: kitSprites, hoop, headshot, logos: { home: homeLogo, away: awayLogo } }),
+    [surface, sprite, kitSprites, hoop, headshot, homeLogo, awayLogo]
   )
 
   // Paused plays show their outcome; the clock replays them from the snap
   useEffect(() => {
     const ctx = canvasRef.current?.getContext?.('2d')
-    const draw = (t) => drawReplay(ctx, { sport, cfg, images, frame: frameAt(sport, play, t, prev), side: play?.side, teams, colors })
+    const draw = (t) => drawReplay(ctx, { sport, cfg, images, frame: frameAt(sport, play, t, prev), side: play?.side, teams, colors, kits })
     if (!state.playing || prefersReducedMotion()) {
       draw(1)
       if (!state.playing) return undefined
@@ -88,7 +96,7 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos }) {
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [sport, cfg, play, prev, state.playing, state.speed, state.seekedAt, images, teams, colors, dispatch])
+  }, [sport, cfg, play, prev, state.playing, state.speed, state.seekedAt, images, teams, colors, kits, dispatch])
 
   return (
     <canvas
@@ -191,7 +199,7 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
   return (
     <section className="pbp" aria-label="Play-by-play replay">
       <div className="pbp-stage">
-        <ReplayCanvas sport={sport} plays={plays} state={state} dispatch={dispatch} teams={teams} logos={logos} />
+        <ReplayCanvas sport={sport} plays={plays} state={state} dispatch={dispatch} teams={teams} logos={logos} feedColors={feed?.colors} />
       </div>
 
       <div className="pbp-hud">

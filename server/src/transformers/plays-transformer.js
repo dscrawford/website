@@ -1,7 +1,7 @@
 // Play-by-play from the same untrusted ESPN summary as the box score,
 // normalized to groups (a period, half inning or drive) of plays
 import { str } from './sanitize.js'
-import { replayFields, teamSides, roster, footballScorer } from './replay-fields.js'
+import { replayFields, teamSides, teamColors, roster, footballScorer } from './replay-fields.js'
 
 const MAX_PLAYS = 800
 const MAX_GROUPS = 80
@@ -142,5 +142,7 @@ export function transformPlays(raw, sport) {
         ? periodGroups(raw.plays, teams, sport, ctx)
         : []
   const kept = cap(groups)
-  return kept.length ? Object.freeze({ groups: Object.freeze(kept) }) : null
+  if (!kept.length) return null
+  const colors = teamColors(raw.header)
+  return Object.freeze({ groups: Object.freeze(kept), ...(colors && { colors: deepFreeze(colors) }) })
 }
