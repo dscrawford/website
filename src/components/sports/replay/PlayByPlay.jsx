@@ -194,7 +194,7 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
     () => ({ home: game?.homeTeam?.abbreviation ?? 'HOME', away: game?.awayTeam?.abbreviation ?? 'AWAY' }),
     [game?.homeTeam?.abbreviation, game?.awayTeam?.abbreviation]
   )
-  // the list shows every play; the replay runs on `plays`, substitutions left out
+  // the list shows every play; the replay runs on `plays`, stoppages left out
   const { listed, groups, plays, steps, stepOf } = useMemo(() => {
     const feedPlays = fromFeed(feed, sport, teams)
     const { steps, stepOf } = reel(feedPlays.plays)

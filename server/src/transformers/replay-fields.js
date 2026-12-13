@@ -100,6 +100,7 @@ const FOOTBALL_KINDS = {
   9: 'fumble',
   29: 'fumble',
   20: 'safety',
+  70: 'coin-toss',
   2: 'end-period',
   65: 'end-period',
   66: 'end-period',
