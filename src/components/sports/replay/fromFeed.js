@@ -29,7 +29,7 @@ function basketballPlay(r, side) {
   const basket = r.kind === 'foul' || (r.kind === 'rebound' && !r.offensive) ? other(side) : side
   let spot = r.spot && r.kind !== 'free-throw' ? courtSpot(r.spot, basket) : null
   spot ??= courtSpot({ x: 25, y: DEFAULT_SHOT_FT[r.kind] ?? 10 }, basket)
-  return { spot, made: r.made, blocked: r.blocked }
+  return { spot, made: r.made, blocked: r.blocked, assisted: r.assisted === true }
 }
 
 // ---- baseball: hit direction → diamond fractions -----------------------------
