@@ -175,8 +175,57 @@ test.describe('Play-by-play replay', () => {
     // DET's layup drops through the right rim; mid-swish the net hangs lower
     await replay.getByRole('list', { name: 'Plays' }).getByRole('button', { name: /driving layup/ }).click()
     await replay.getByRole('button', { name: 'Play replay' }).click()
-    await page.clock.runFor(2000)
-    await expect.poll(() => netBottom(canvas, 'right')).toBeGreaterThan(rest + 3)
+    // the player first jogs back to start the play, so step through it
+    let low = rest
+    for (let i = 0; i < 60 && low <= rest + 3; i++) {
+      await page.clock.runFor(50)
+      low = Math.max(low, await netBottom(canvas, 'right'))
+    }
+    expect(low).toBeGreaterThan(rest + 3)
+  })
+
+  // Middle x of the Celtics-green pixels, clear of the corner decals and banner
+  const celticsAt = (canvas) =>
+    canvas.evaluate((c) => {
+      const [x0, y0] = [Math.round(c.width * 0.08), Math.round(c.height * 0.15)]
+      const w = Math.round(c.width * 0.84)
+      const { data } = c.getContext('2d').getImageData(x0, y0, w, Math.round(c.height * 0.55))
+      let n = 0
+      let sum = 0
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+        if (g > 35 && g > r + 30 && g > b + 15) {
+          n++
+          sum += x0 + ((i / 4) % w)
+        }
+      }
+      return n > 20 ? sum / n / c.width : null
+    })
+
+  test('after a basket both teams run up the court to the other end', async ({ page }) => {
+    await page.clock.install()
+    await page.goto('/sports/501?tab=plays')
+    await page.clock.pauseAt(new Date('2030-01-01T00:00:00Z'))
+    const replay = page.getByRole('region', { name: 'Play-by-play replay' })
+    const canvas = replay.locator('canvas')
+    const slider = replay.getByRole('slider', { name: 'Replay position' })
+
+    // DET's layup: the Celtics are back defending the right rim
+    await replay.getByRole('list', { name: 'Plays' }).getByRole('button', { name: /driving layup/ }).click()
+    await expect(canvas).toHaveAttribute('aria-label', /driving layup/)
+    await expect.poll(() => celticsAt(canvas)).toBeGreaterThan(0.6)
+    await replay.getByRole('button', { name: 'Play replay' }).click()
+    for (let i = 0; i < 100 && (await slider.inputValue()) !== '2'; i++) await page.clock.runFor(50)
+    await expect(slider).toHaveValue('2')
+
+    // then they bring it up for Tatum's three: never a jump to the left end
+    const path = []
+    for (let i = 0; i < 12; i++) {
+      await page.clock.runFor(100)
+      path.push(await celticsAt(canvas))
+    }
+    expect(path.filter((x) => x > 0.4 && x < 0.6).length).toBeGreaterThan(0)
+    expect(path.at(-1)).toBeLessThan(0.4)
   })
 
   test('play runs the game forward and pause stops it', async ({ page }) => {

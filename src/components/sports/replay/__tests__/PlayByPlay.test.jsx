@@ -106,13 +106,13 @@ describe('PlayByPlay', () => {
     tick(0)
     tick(1000)
     expect(current().textContent).toContain('kicks off')
-    tick(1800)
+    tick(2400) // the run over from the last play, then the kickoff
     expect(current().textContent).toContain('runs for 5 yards')
     // faster speed shortens each play
     fireEvent.click(screen.getByRole('button', { name: '4×' }))
     expect(screen.getByRole('button', { name: '4×' }).getAttribute('aria-pressed')).toBe('true')
     tick(5000)
-    tick(5500)
+    tick(5600)
     expect(current().textContent).toContain('TOUCHDOWN')
     // 0.8s of touchdown at 4x, then at least 1.8s on the score
     tick(6000)
@@ -130,13 +130,13 @@ describe('PlayByPlay', () => {
     fireEvent.click(screen.getByRole('button', { name: '4×' }))
     fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
     tick(0)
-    tick(500)
+    tick(600)
     expect(current().textContent).toContain('TOUCHDOWN')
     tick(1000)
-    tick(1800) // play over at 800ms; the hold keeps it up
+    tick(1800) // 180ms handoff and the 800ms play; the hold keeps it up
     tick(3500)
     expect(current().textContent).toContain('TOUCHDOWN')
-    tick(3600)
+    tick(3800)
     expect(current().textContent).toContain('field goal')
   })
 
@@ -145,12 +145,13 @@ describe('PlayByPlay', () => {
     fireEvent.click(screen.getByRole('button', { name: /runs for 5 yards/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
     tick(0)
-    tick(1700) // onto the touchdown
+    tick(2100) // onto the touchdown
+    tick(2200)
     const score = screen.getByTestId('pbp-score')
-    tick(2000)
+    tick(2600)
     expect(score.textContent).toBe('BUF 0 – KC 0')
     expect(score.className).not.toContain('pbp-hud-score--scored')
-    tick(1700 + 3200 * 0.7)
+    tick(2200 + 715 + 3200 * 0.7) // after the run back to the snap
     expect(score.textContent).toBe('BUF 7 – KC 0')
     expect(score.className).toContain('pbp-hud-score--scored')
     // paused shows the outcome straight away
