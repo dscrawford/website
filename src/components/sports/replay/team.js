@@ -1,8 +1,7 @@
 import { SPORTS, attackDir, hoopFor } from './surfaces.js'
 
-// Both teams on the surface around the play. ESPN has no tracking data, so
-// the off-ball players stand in a stock formation and drift toward the ball.
-// Whoever has the ball is drawn full size and the rest small.
+// ESPN has no tracking data, so off-ball players stand in a stock formation
+// and drift toward the ball
 
 export const SMALL = { football: 0.4, basketball: 0.6 }
 
