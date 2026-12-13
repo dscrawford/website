@@ -135,9 +135,14 @@ describe('reel', () => {
     expect(reel(plays)).toEqual({ steps: [1, 4], stepOf: [0, 0, 1, 1, 1, 1] })
   })
 
-  it('keeps every play when there is nothing to skip, or only substitutions', () => {
+  it('steps over every stoppage: timeouts, period ends and the coin toss', () => {
+    const plays = kinds('coin-toss', 'kickoff', 'timeout', 'run', 'end-period', 'timeout', 'pass', 'end-period')
+    expect(reel(plays)).toEqual({ steps: [1, 3, 6], stepOf: [0, 0, 1, 1, 2, 2, 2, 2] })
+  })
+
+  it('keeps every play when there is nothing to skip, or only stoppages', () => {
     expect(reel(kinds('run', 'other'))).toEqual({ steps: [0, 1], stepOf: [0, 1] })
-    expect(reel(kinds('substitution', 'substitution'))).toEqual({ steps: [0, 1], stepOf: [0, 1] })
+    expect(reel(kinds('substitution', 'timeout'))).toEqual({ steps: [0, 1], stepOf: [0, 1] })
     expect(reel([])).toEqual({ steps: [], stepOf: [] })
   })
 })

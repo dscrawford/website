@@ -266,7 +266,7 @@ describe('PlayByPlay', () => {
     expect(made).toContain('https://a.espncdn.com/cook.png')
   })
 
-  describe('with substitutions', () => {
+  describe('with substitutions and other stoppages', () => {
     const NBA = { id: '7', homeTeam: { abbreviation: 'DET', logo: null }, awayTeam: { abbreviation: 'BOS', logo: null } }
     const bk = (id, text, kind, extra = {}) => ({ id, clock: '11:00', team: 'BOS', text, awayScore: 0, homeScore: 0, scoring: false, replay: { kind, side: 'away', spot: { x: 25, y: 10 }, made: null }, ...extra })
     const SUBS = {
@@ -313,6 +313,25 @@ describe('PlayByPlay', () => {
       fireEvent.click(screen.getByRole('button', { name: /Payton Pritchard enters/ }))
       expect(current().textContent).toContain('three point jumper')
       expect(screen.getByTestId('pbp-score').textContent).toBe('BOS 3 – DET 0')
+    })
+
+    it('steps over timeouts and the end of a period the same way', () => {
+      const STOPS = {
+        groups: [
+          { title: '1st Quarter', plays: [bk('1', 'Derrick White defensive rebound', 'rebound'), bk('2', 'Official TV timeout', 'timeout'), bk('3', 'End of the 1st Quarter', 'end-period')] },
+          { title: '2nd Quarter', plays: [bk('4', 'Celtics Full timeout', 'timeout'), bk('5', 'Jayson Tatum makes 26-foot three point jumper', 'three', { scoring: true, awayScore: 3 })] },
+        ],
+      }
+      render(<PlayByPlay feed={STOPS} sport="basketball" game={NBA} />)
+      expect(within(screen.getByRole('list', { name: 'Plays' })).getAllByRole('button')).toHaveLength(5)
+      expect(slider().max).toBe('1')
+      fireEvent.click(screen.getByRole('button', { name: /Official TV timeout/ }))
+      expect(current().textContent).toContain('three point jumper')
+      fireEvent.click(screen.getByRole('button', { name: 'Previous play' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+      tick(0)
+      tick(5000)
+      expect(current().textContent).toContain('three point jumper')
     })
   })
 })

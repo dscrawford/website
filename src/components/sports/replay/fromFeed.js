@@ -108,9 +108,11 @@ export function fromFeed(feed, sport, teams) {
   return { groups, plays }
 }
 
-const animates = (play) => play.kind !== 'substitution'
+// Dead-ball events: listed, but nothing happens on the field to animate
+const STOPPAGES = new Set(['substitution', 'timeout', 'end-period', 'coin-toss'])
+const animates = (play) => !STOPPAGES.has(play.kind)
 
-// The replay steps over substitutions; `stepOf` sends each listed play to the
+// The replay steps over stoppages; `stepOf` sends each listed play to the
 // animated one it leads into, or the last one before it at the very end
 export function reel(plays) {
   const steps = plays.flatMap((play, i) => (animates(play) ? [i] : []))

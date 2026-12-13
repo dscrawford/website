@@ -108,6 +108,7 @@ describe('footballReplay', () => {
     expect(footballReplay({ type: { id: '68' }, start: spot('1', 3) }, SIDES)).toMatchObject({ via: 'run', end: 105 })
     expect(footballReplay({ type: { id: '59' }, start: spot('1', 20) }, SIDES)).toMatchObject({ kind: 'field-goal', made: true, end: 110 })
     expect(footballReplay({ type: { id: '60' }, start: spot('8', 30) }, SIDES)).toMatchObject({ made: false, end: -10 })
+    expect(footballReplay({ type: { id: '70' } }, SIDES).kind).toBe('coin-toss')
   })
 
   it('rejects out-of-range numbers and unknown types', () => {
