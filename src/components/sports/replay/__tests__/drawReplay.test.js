@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { drawReplay, RIM_FRONT, NET_FRONT } from '../drawReplay.js'
+import { drawReplay, RIM_FRONT, NET_FRONT, DECAL_ALPHA } from '../drawReplay.js'
 import { SPORTS } from '../surfaces.js'
 import { frameAt, SCORE_AT } from '../frame.js'
 import { teamKits } from '../kit.js'
@@ -13,7 +13,7 @@ function fakeCtx() {
     get(target, key) {
       if (key === 'calls') return calls
       if (key in target) return target[key]
-      return (...args) => calls.push({ fn: key, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle })
+      return (...args) => calls.push({ fn: key, args, fillStyle: target.fillStyle, strokeStyle: target.strokeStyle, globalAlpha: target.globalAlpha })
     },
     set(target, key, value) {
       target[key] = value
@@ -122,7 +122,10 @@ describe('drawReplay', () => {
     const logo = img(500, 500)
     const withLogo = draw('football', fg, 1, { logos: { home: logo } })
     expect(withLogo.calls.some((c) => c.fn === 'drawImage' && c.args[0] === logo)).toBe(true)
-    expect(texts(withLogo)).not.toContain('KC')
+    // nothing is lettered inside the face's clip
+    const clip = withLogo.calls.findIndex((c) => c.fn === 'clip')
+    const unclip = withLogo.calls.findIndex((c, i) => i > clip && c.fn === 'restore')
+    expect(withLogo.calls.slice(clip, unclip).some((c) => c.fn === 'fillText')).toBe(false)
     const head = img(350, 254)
     const withHead = draw('football', fg, 1, { headshot: head, logos: { home: logo } })
     expect(withHead.calls.some((c) => c.fn === 'drawImage' && c.args[0] === head)).toBe(true)
@@ -171,6 +174,96 @@ describe('drawReplay', () => {
       const plain = draw('football', { ...td, player: { name: 'Travis Kelce' } }, 1, { sprite: img(365, 96) })
       expect(texts(plain)).toContain('Travis Kelce  +6')
       expect(texts(plain).some((t) => /^#?\d+$/.test(t))).toBe(false)
+    })
+  })
+
+  describe('scoring ends', () => {
+    const W = SPORTS.football.surface.width
+    const { endZones } = SPORTS.football
+    const inZone = (x, [a, b]) => x >= a * W && x <= b * W
+    const homeLogo = img(500, 500)
+    const awayLogo = img(500, 500)
+    const logoAt = (ctx, logo) => ctx.calls.find((c) => c.fn === 'drawImage' && c.args[0] === logo)
+    const centerX = (call) => call.args[1] + call.args[3] / 2
+
+    it('paints each end zone with the logo of the team that scores there', () => {
+      const ctx = draw('football', run, 0.5, { logos: { home: homeLogo, away: awayLogo } })
+      expect(inZone(centerX(logoAt(ctx, awayLogo)), endZones.left)).toBe(true)
+      expect(inZone(centerX(logoAt(ctx, homeLogo)), endZones.right)).toBe(true)
+    })
+
+    it('tints the end zones in team colors and spells the team without a logo', () => {
+      const ctx = draw('football', run, 0.5)
+      const tint = (color) => ctx.calls.find((c) => c.fn === 'fillRect' && c.fillStyle === color && c.args[3] > 300)
+      expect(inZone(tint(colors.away).args[0], endZones.left)).toBe(true)
+      expect(inZone(tint(colors.home).args[0], endZones.right)).toBe(true)
+      // the lettering is rotated into the zone, so it's drawn at the origin
+      const rotations = ctx.calls.filter((c) => c.fn === 'rotate').map((c) => Math.sign(c.args[0]))
+      expect(rotations).toEqual(expect.arrayContaining([-1, 1]))
+      expect(texts(ctx)).toEqual(expect.arrayContaining(['BUF', 'KC']))
+    })
+
+    it('paints the end zones before a play is picked, under the players', () => {
+      const ctx = fakeCtx()
+      drawReplay(ctx, { sport: 'football', cfg: SPORTS.football, images: { logos: { home: homeLogo } }, frame: null, teams, colors })
+      expect(logoAt(ctx, homeLogo)).toBeDefined()
+      const played = draw('football', run, 0.5, { logos: { home: homeLogo }, sprite: img(365, 96) })
+      const logo = played.calls.indexOf(logoAt(played, homeLogo))
+      const ring = played.calls.findIndex((c) => c.fn === 'ellipse')
+      expect(logo).toBeLessThan(ring)
+    })
+
+    describe('backboard decals', () => {
+      const BW = SPORTS.basketball.surface.width
+      const play = { id: '1', side: 'home', kind: 'three', spot: { x: 0.7, y: 0.4 }, made: false }
+      const columns = (ctx, logo) => ctx.calls.filter((c) => c.fn === 'drawImage' && c.args[0] === logo)
+      // [source x, dest x, dest y, dest height] per logo column
+      const strips = (ctx, logo) => columns(ctx, logo).map((c) => [c.args[1], c.args[5], c.args[6], c.args[8]])
+
+      it("puts each team's logo on the backboard it shoots at", () => {
+        const ctx = draw('basketball', play, 0, { hoop: img(119, 160), logos: { home: homeLogo, away: awayLogo } })
+        expect(columns(ctx, awayLogo).every((c) => c.args[5] < BW * 0.1)).toBe(true)
+        expect(columns(ctx, homeLogo).every((c) => c.args[5] > BW * 0.9)).toBe(true)
+        expect(columns(ctx, homeLogo).length).toBeGreaterThan(10)
+      })
+
+      it('slants the logo to the glass: taller at the near edge, reading left to right on both boards', () => {
+        const ctx = draw('basketball', play, 0, { hoop: img(119, 160), logos: { home: homeLogo, away: awayLogo } })
+        for (const [logo, nearIsLeft] of [[awayLogo, true], [homeLogo, false]]) {
+          const s = strips(ctx, logo)
+          // source columns advance with screen x, so neither board is mirrored
+          for (let i = 1; i < s.length; i++) {
+            expect(s[i][0]).toBeGreaterThan(s[i - 1][0])
+            expect(s[i][1]).toBeGreaterThan(s[i - 1][1])
+          }
+          const [first, last] = [s[0], s[s.length - 1]]
+          const [near, far] = nearIsLeft ? [first, last] : [last, first]
+          expect(near[3]).toBeGreaterThan(far[3] * 1.2)
+          // the far edge's top dips lower, as on the art
+          expect(far[2]).toBeGreaterThan(near[2])
+        }
+      })
+
+      it('lets the glass show through and leaves the shooter square uncovered', () => {
+        const ctx = draw('basketball', play, 0, { hoop: img(119, 160), logos: { home: homeLogo, away: awayLogo } })
+        expect(columns(ctx, homeLogo).every((c) => c.globalAlpha === DECAL_ALPHA)).toBe(true)
+        expect(DECAL_ALPHA).toBeLessThan(1)
+        expect(ctx.calls.some((c) => c.fn === 'fillRect' && c.fillStyle === '#f4f4f8')).toBe(false)
+      })
+
+      it('tints the decal area in the team color without a logo', () => {
+        const ctx = draw('basketball', play, 0, { hoop: img(119, 160) })
+        const decals = ctx.calls
+          .map((c, i) => ({ c, i }))
+          .filter(({ c, i }) => c.fn === 'fill' && c.globalAlpha === DECAL_ALPHA && ctx.calls[i - 1].fn === 'closePath')
+          .map(({ c, i }) => ({ color: c.fillStyle, x: ctx.calls.slice(0, i).findLast((m) => m.fn === 'moveTo').args[0] }))
+        expect(decals).toEqual([
+          { color: colors.away, x: expect.any(Number) },
+          { color: colors.home, x: expect.any(Number) },
+        ])
+        expect(decals[0].x).toBeLessThan(BW / 2)
+        expect(decals[1].x).toBeGreaterThan(BW / 2)
+      })
     })
   })
 

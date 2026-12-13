@@ -13,6 +13,8 @@ export const SPORTS = Object.freeze({
     // Goal lines; the end zones and posts sit outside them
     goalLines: [0.109, 0.89],
     posts: [0.02, 0.98],
+    // Painted end zones inside the sideline paint, clear of the goalposts
+    endZones: { left: [0.024, 0.108], right: [0.892, 0.976], top: 0.037, bottom: 0.963 },
   },
   basketball: {
     surface: { src: `${BASE}/basketball-court.webp`, width: 800, height: 447 },
@@ -36,6 +38,12 @@ export const SPORTS = Object.freeze({
       rimLift: 0.3,
       rimRadius: 13, // surface px
       netDepth: 0.07,
+      // the angled glass in sprite px; the decal band sits above the shooter's square
+      board: {
+        near: { x: 99, top: 2, bottom: 61 },
+        far: { x: 117, top: 15, bottom: 55 },
+        decal: { u: [0.08, 0.92], v: [0.05, 0.38] },
+      },
     },
   },
   baseball: {
@@ -75,7 +83,11 @@ export function attackDir(side) {
   return side === 'home' ? 1 : -1
 }
 
+/// The end each team scores at
+export function scoringEnd(side) {
+  return side === 'home' ? 'right' : 'left'
+}
+
 export function hoopFor(side) {
-  const { hoops } = SPORTS.basketball
-  return side === 'home' ? hoops.right : hoops.left
+  return SPORTS.basketball.hoops[scoringEnd(side)]
 }
