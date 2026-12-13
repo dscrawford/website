@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fromFeed } from '../fromFeed.js'
+import { fromFeed, reel } from '../fromFeed.js'
 import { hoopFor } from '../surfaces.js'
 
 const TEAMS = { home: 'ATL', away: 'DET' }
@@ -124,5 +124,20 @@ describe('fromFeed', () => {
   it('falls back to the team abbreviation for the side', () => {
     const feed = { groups: [{ title: 'Q1', plays: [play('1', 'x', null, { team: 'ATL' }), play('2', 'y', null)] }] }
     expect(fromFeed(feed, 'basketball', TEAMS).plays.map((p) => p.side)).toEqual(['home', 'away'])
+  })
+})
+
+describe('reel', () => {
+  const kinds = (...k) => k.map((kind) => ({ kind }))
+
+  it('steps over substitutions, sending each listed play to the nearest animated one', () => {
+    const plays = kinds('substitution', 'jumper', 'substitution', 'substitution', 'rebound', 'substitution')
+    expect(reel(plays)).toEqual({ steps: [1, 4], stepOf: [0, 0, 1, 1, 1, 1] })
+  })
+
+  it('keeps every play when there is nothing to skip, or only substitutions', () => {
+    expect(reel(kinds('run', 'other'))).toEqual({ steps: [0, 1], stepOf: [0, 1] })
+    expect(reel(kinds('substitution', 'substitution'))).toEqual({ steps: [0, 1], stepOf: [0, 1] })
+    expect(reel([])).toEqual({ steps: [], stepOf: [] })
   })
 })

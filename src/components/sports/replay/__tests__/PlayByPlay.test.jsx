@@ -259,4 +259,54 @@ describe('PlayByPlay', () => {
     fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
     expect(made).toContain('https://a.espncdn.com/cook.png')
   })
+
+  describe('with substitutions', () => {
+    const NBA = { id: '7', homeTeam: { abbreviation: 'DET', logo: null }, awayTeam: { abbreviation: 'BOS', logo: null } }
+    const bk = (id, text, kind, extra = {}) => ({ id, clock: '11:00', team: 'BOS', text, awayScore: 0, homeScore: 0, scoring: false, replay: { kind, side: 'away', spot: { x: 25, y: 10 }, made: null }, ...extra })
+    const SUBS = {
+      groups: [
+        {
+          title: '1st Quarter',
+          plays: [
+            bk('1', 'Derrick White defensive rebound', 'rebound'),
+            bk('2', 'Sam Hauser enters the game for Jaylen Brown', 'substitution'),
+            bk('3', 'Ausar Thompson enters the game for Ron Holland', 'substitution'),
+            bk('4', 'Jayson Tatum makes 26-foot three point jumper', 'three', { scoring: true, awayScore: 3 }),
+            bk('5', 'Payton Pritchard enters the game for Jayson Tatum', 'substitution', { awayScore: 3 }),
+          ],
+        },
+      ],
+    }
+    const renderSubs = () => render(<PlayByPlay feed={SUBS} sport="basketball" game={NBA} />)
+    const slider = () => screen.getByRole('slider', { name: 'Replay position' })
+
+    it('still lists substitutions but leaves them out of the replay', () => {
+      renderSubs()
+      expect(within(screen.getByRole('list', { name: 'Plays' })).getAllByRole('button')).toHaveLength(5)
+      expect(slider().max).toBe('1')
+      expect(current().textContent).toContain('three point jumper')
+      expect(screen.getByRole('button', { name: 'Next play' }).disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Previous play' }))
+      expect(current().textContent).toContain('defensive rebound')
+      expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Replay: Derrick White defensive rebound')
+    })
+
+    it('plays straight from one real play to the next', () => {
+      renderSubs()
+      fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+      expect(current().textContent).toContain('defensive rebound')
+      tick(0)
+      tick(5000)
+      expect(current().textContent).toContain('three point jumper')
+    })
+
+    it('sends a click on a substitution to the next play it leads into', () => {
+      renderSubs()
+      fireEvent.click(screen.getByRole('button', { name: /Sam Hauser enters/ }))
+      expect(current().textContent).toContain('three point jumper')
+      fireEvent.click(screen.getByRole('button', { name: /Payton Pritchard enters/ }))
+      expect(current().textContent).toContain('three point jumper')
+      expect(screen.getByTestId('pbp-score').textContent).toBe('BOS 3 – DET 0')
+    })
+  })
 })

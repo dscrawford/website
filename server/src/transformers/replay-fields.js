@@ -156,6 +156,7 @@ function basketballKind(play) {
   if (/foul/i.test(type)) return 'foul'
   if (/end (period|game)/i.test(type)) return 'end-period'
   if (/time ?out/i.test(type)) return 'timeout'
+  if (/substitution/i.test(type)) return 'substitution'
   return 'other'
 }
 
