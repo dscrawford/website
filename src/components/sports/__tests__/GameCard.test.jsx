@@ -36,6 +36,15 @@ describe('GameCard box score link', () => {
     expect(navigate).toHaveBeenCalledWith('/sports/401')
   })
 
+  it("links a past day's game with its league and board day so the game page can find it", () => {
+    const navigate = vi.fn()
+    render(<GameCard game={GAME} navigate={navigate} leagueKey="mlb" date="2026-08-27" />)
+    const link = screen.getByRole('link', { name: /box score/i })
+    expect(link.getAttribute('href')).toBe('/sports/401?league=mlb&date=2026-08-27')
+    fireEvent.click(link)
+    expect(navigate).toHaveBeenCalledWith('/sports/401?league=mlb&date=2026-08-27')
+  })
+
   it('omits the link when the game has no id', () => {
     render(<GameCard game={{ ...GAME, id: null }} navigate={vi.fn()} />)
     expect(screen.queryByRole('link', { name: /box score/i })).toBeNull()

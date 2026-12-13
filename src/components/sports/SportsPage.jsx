@@ -105,7 +105,7 @@ export default function SportsPage({ navigate, search = window.location.search }
           </p>
         )}
 
-        {!searching && <FavoritesSection favorites={favorites} leagues={leagues} navigate={navigate} />}
+        {!searching && <FavoritesSection favorites={favorites} leagues={leagues} navigate={navigate} date={date} />}
 
         {sections?.map(({ key, label, games }) => {
           if (searching && games.length === 0) return null

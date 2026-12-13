@@ -5,13 +5,16 @@ import { teamPath } from './leagues.js'
 import './GameCard.css'
 import { memo } from 'react'
 
-function GameCard({ game, navigate, leagueKey }) {
+// `date` is the board's day when it is not today: the game page looks the
+// game up on that day's board, so the link has to say which day
+function GameCard({ game, navigate, leagueKey, date }) {
   if (!game) return null
 
   const { id, homeTeam, awayTeam, status, broadcasts, startTime } = game
   const isLiveOrFinal = status.state === 'in' || status.state === 'post'
   const homeWinning = isLiveOrFinal && homeTeam.score > awayTeam.score
   const awayWinning = isLiveOrFinal && awayTeam.score > homeTeam.score
+  const boxHref = date && leagueKey ? `/sports/${id}?league=${leagueKey}&date=${date}` : `/sports/${id}`
 
   return (
     <div className="game-card">
@@ -26,10 +29,10 @@ function GameCard({ game, navigate, leagueKey }) {
       {id && (
         <a
           className="box-score-link"
-          href={`/sports/${id}`}
+          href={boxHref}
           onClick={(e) => {
             e.preventDefault()
-            navigate?.(`/sports/${id}`)
+            navigate?.(boxHref)
           }}
         >
           BOX SCORE →

@@ -127,6 +127,22 @@ describe('GameBoxScorePage', () => {
     await waitFor(() => expect(screen.getByText(/game not found/i)).toBeTruthy())
   })
 
+  it("still shows the box score from ?league= when the game is not on that day's board", async () => {
+    mockEndpoints({ leagues: { mlb: { league: 'mlb', label: 'MLB', games: [] } } })
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="401" search="?league=mlb&date=2026-08-28" />)
+    await waitFor(() => expect(screen.getByText('D. Myers')).toBeTruthy())
+    expect(globalThis.fetch).toHaveBeenCalledWith('/api/scores/mlb/games/401', expect.anything())
+    expect(screen.getByText('MLB')).toBeTruthy()
+    expect(screen.queryByText(/game not found/i)).toBeNull()
+  })
+
+  it('ignores an unknown ?league= and reports the game as not found', async () => {
+    mockEndpoints({ leagues: { mlb: { league: 'mlb', label: 'MLB', games: [] } } })
+    render(<GameBoxScorePage navigate={vi.fn()} gameId="999" search="?league=xfl" />)
+    await waitFor(() => expect(screen.getByText(/game not found/i)).toBeTruthy())
+    expect(globalThis.fetch).not.toHaveBeenCalledWith(expect.stringContaining('/games/'), expect.anything())
+  })
+
   it('offers a back link to the scoreboard', async () => {
     mockEndpoints()
     const navigate = vi.fn()
