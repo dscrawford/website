@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { frameAt, playDuration, scoreHold, SCORE_AT } from '../frame.js'
+import { frameAt, playDuration, scoreHold, handoffFrame, handoffDuration, SCORE_AT } from '../frame.js'
 import { yardToX, hoopFor, SPORTS } from '../surfaces.js'
 
 const fb = (over) => ({ id: '1', period: 1, clock: '10:00', side: 'home', text: '', scoring: null, lane: 0.5, ...over })
@@ -320,5 +320,102 @@ describe('scoreHold', () => {
     expect(scoreHold('football', scoring, 4)).toBe(1800)
     expect(scoreHold('baseball', scoring, 4)).toBe(1400)
     expect(scoreHold('basketball', scoring, 4)).toBe(700)
+  })
+})
+
+describe('handoff between plays', () => {
+  const bb = (over) => ({ id: '1', side: 'home', kind: 'jumper', spot: { x: 0.8, y: 0.5 }, made: true, ...over })
+  const ended = (sport, play) => ({ players: frameAt(sport, play, 1).players })
+  const big = (frame) => frame.players.filter((p) => p.size === 1)
+
+  it('runs everyone from where the last play ended to where the next starts', () => {
+    const from = ended('basketball', bb())
+    const back = bb({ side: 'away', spot: { x: 0.25, y: 0.4 } })
+    const start = frameAt('basketball', back, 0)
+    const at = (k) => handoffFrame('basketball', from, back, k)
+    expect(at(0).players).toHaveLength(start.players.length)
+    // at the start, nobody has moved from the last frame
+    for (const p of at(0).players) expect(from.players.some((q) => q.side === p.side && q.x === p.x && q.y === p.y)).toBe(true)
+    at(1).players.forEach((p, i) => {
+      expect(p.side).toBe(start.players[i].side)
+      expect(p.x).toBeCloseTo(start.players[i].x)
+      expect(p.y).toBeCloseTo(start.players[i].y)
+    })
+    // mid-run both teams are on their way to the left end
+    const mean = (ps) => ps.reduce((s, p) => s + p.x, 0) / ps.length
+    expect(mean(at(0.5).players)).toBeLessThan(mean(at(0).players))
+    expect(mean(at(0.5).players)).toBeGreaterThan(mean(at(1).players))
+  })
+
+  it('keeps each team in its own kit and hands the ball carrier over to the other side', () => {
+    const from = ended('basketball', bb())
+    const back = bb({ side: 'away', spot: { x: 0.25, y: 0.4 } })
+    const at = (k) => handoffFrame('basketball', from, back, k)
+    for (const k of [0, 0.5, 1]) {
+      expect(at(k).players.filter((p) => p.side === 'home')).toHaveLength(from.players.filter((p) => p.side === 'home').length)
+    }
+    expect(at(1).actor).toMatchObject({ side: 'away', size: 1 })
+    const mid = at(0.5)
+    expect(mid.actor.size).toBeLessThan(1)
+    expect(mid.actor).toMatchObject({ pose: 'dribble', flip: true })
+    // off the ball, basketball players move in their ready stance
+    expect(mid.players.filter((p) => p !== mid.actor && p.pose !== 'ready')).toEqual([])
+  })
+
+  it('grows a mini player of the team taking over, and shrinks the old carrier back into his squad', () => {
+    const from = ended('basketball', bb())
+    const back = bb({ side: 'away', spot: { x: 0.25, y: 0.4 } })
+    const at = (k) => handoffFrame('basketball', from, back, k)
+    const start = at(0)
+    // the new carrier starts out as one of the away team's minis, where he stood
+    expect(start.actor.side).toBe('away')
+    expect(start.actor.size).toBeLessThan(1)
+    expect(from.players.some((q) => q.side === 'away' && q.size < 1 && q.x === start.actor.x && q.y === start.actor.y)).toBe(true)
+    // the old home carrier is still home, and ends up small
+    const oldCarrier = from.players.find((q) => q.size === 1)
+    const shrinking = start.players.find((p) => p.x === oldCarrier.x && p.y === oldCarrier.y)
+    expect(shrinking).toMatchObject({ side: 'home', size: 1 })
+    expect(at(1).players[start.players.indexOf(shrinking)].size).toBeLessThan(1)
+  })
+
+  it('keeps the same carrier when his team keeps the ball', () => {
+    const first = fb({ kind: 'run', start: 30, end: 36, down: 1, distance: 10 })
+    const second = fb({ kind: 'run', start: 36, end: 40, down: 2, distance: 4 })
+    const from = ended('football', first)
+    const carrier = from.players.find((p) => p.size === 1)
+    const start = handoffFrame('football', from, second, 0)
+    expect(start.actor).toMatchObject({ side: 'home', size: 1, x: carrier.x, y: carrier.y })
+  })
+
+  it('sends the punting team downfield to defend the return', () => {
+    const punt = fb({ kind: 'punt', start: 30, end: 75 })
+    const ret = fb({ side: 'away', kind: 'run', start: 75, end: 68, down: 1, distance: 10 })
+    const h = (k) => handoffFrame('football', ended('football', punt), ret, k)
+    const kc = (f) => f.players.filter((p) => p.side === 'home')
+    const mean = (ps) => ps.reduce((s, p) => s + p.x, 0) / ps.length
+    expect(mean(kc(h(0.5)))).toBeGreaterThan(mean(kc(h(0))))
+    expect(kc(h(0.5)).some((p) => p.pose === 'run' && p.flip === false)).toBe(true)
+    expect(h(1).actor).toMatchObject({ side: 'away', x: frameAt('football', ret, 0).actor.x })
+    expect(h(0.5)).toMatchObject({ ball: null, banner: null, popup: null, trail: null })
+    expect(h(0.5).markers.scrimmage).toBeCloseTo(yardToX(75))
+  })
+
+  it('takes longer the farther anyone has to go, and skips when nothing moves', () => {
+    const run = fb({ kind: 'run', start: 30, end: 34 })
+    const same = handoffDuration('football', { players: frameAt('football', run, 0).players }, run)
+    expect(same).toBe(0)
+    const near = handoffDuration('football', ended('football', fb({ kind: 'run', start: 30, end: 36 })), fb({ kind: 'run', start: 37, end: 40 }))
+    const far = handoffDuration('football', ended('football', fb({ kind: 'punt', start: 30, end: 75 })), fb({ side: 'away', kind: 'run', start: 75, end: 68 }))
+    expect(near).toBeGreaterThan(0)
+    expect(far).toBeGreaterThan(near)
+    expect(far).toBeLessThanOrEqual(900)
+  })
+
+  it('leaves baseball, the first play and unknown sports alone', () => {
+    const single = { id: '1', side: 'away', kind: 'single', hit: { x: 0.6, y: 0.5 } }
+    expect(handoffDuration('baseball', { players: [] }, single)).toBe(0)
+    expect(handoffDuration('basketball', null, bb())).toBe(0)
+    expect(handoffDuration('hockey', { players: [] }, bb())).toBe(0)
+    expect(handoffFrame('basketball', null, bb(), 0.5)).toEqual(frameAt('basketball', bb(), 0))
   })
 })

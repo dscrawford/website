@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { sportConfig } from './surfaces.js'
 import { fromFeed, reel } from './fromFeed.js'
-import { frameAt, playDuration, scoreHold, SCORE_AT } from './frame.js'
+import { frameAt, handoffFrame, handoffDuration, playDuration, scoreHold, SCORE_AT } from './frame.js'
 import { drawReplay } from './drawReplay.js'
 import { teamKits, kitSprite } from './kit.js'
 import { replayReducer, initialReplay, SPEEDS } from './replayState.js'
@@ -71,15 +71,24 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
     [surface, sprite, kitSprites, hoop, headshot, homeLogo, awayLogo]
   )
 
+  // The last frame drawn, so the next play's players can run on from there
+  const last = useRef(null)
+
   // Paused plays show their outcome; the clock replays them from the snap
   useEffect(() => {
     const ctx = canvasRef.current?.getContext?.('2d')
-    const draw = (t) => drawReplay(ctx, { sport, cfg, images, frame: frameAt(sport, play, t, prev), side: play?.side, teams, colors, kits, scale: RES })
-    if (!state.playing || prefersReducedMotion()) {
+    const paint = (frame) => {
+      drawReplay(ctx, { sport, cfg, images, frame, side: play?.side, teams, colors, kits, scale: RES })
+      if (frame?.players) last.current = { players: frame.players }
+    }
+    const draw = (t) => paint(frameAt(sport, play, t, prev))
+    const reduced = prefersReducedMotion()
+    if (!state.playing || reduced) {
       draw(1)
       if (!state.playing) return undefined
     }
-    const reduced = prefersReducedMotion()
+    const from = last.current
+    const lead = reduced ? 0 : handoffDuration(sport, from, play) / state.speed
     const duration = playDuration(play) / state.speed
     const hold = scoreHold(sport, play, state.speed)
     let landed = false
@@ -88,14 +97,19 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
     const step = (now) => {
       start ??= now
       const elapsed = now - start
-      const t = elapsed / duration
+      if (elapsed < lead) {
+        paint(handoffFrame(sport, from, play, elapsed / lead))
+        raf = requestAnimationFrame(step)
+        return
+      }
+      const t = (elapsed - lead) / duration
       if (!reduced) draw(Math.min(1, t))
       if (play?.scoring && !landed && (reduced || t >= SCORE_AT)) {
         landed = true
         dispatch({ type: 'land' })
       }
       // after a score, hold the final frame so it can be read
-      if (elapsed >= duration + hold) dispatch({ type: 'advance' })
+      if (elapsed >= lead + duration + hold) dispatch({ type: 'advance' })
       else raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)

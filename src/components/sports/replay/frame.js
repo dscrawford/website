@@ -486,6 +486,63 @@ export function frameAt(sport, play, t, prev = null) {
   return fn(play, clamp01(t), prev)
 }
 
+// ---- between plays ---------------------------------------------------------
+// Everyone runs from where the last frame left them to the next play's start
+
+const MOVE_POSE = { football: 'run', basketball: 'dribble' }
+
+const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y)
+
+const isBig = (p) => (p.size ?? 1) >= 1
+
+// Each next-play player's previous self, always a teammate. A team keeping the
+// ball keeps its carrier; one taking it over grows its nearest mini player
+function pairUp(before, after) {
+  const free = [...before]
+  const order = after.map((p, i) => i).sort((i, j) => after[j].size - after[i].size)
+  const pairs = []
+  for (const i of order) {
+    const p = after[i]
+    const mates = free.filter((q) => q.side === p.side)
+    const pool = isBig(p) && mates.some(isBig) ? mates.filter(isBig) : mates
+    const best = pool.reduce((a, q) => (!a || distance(q, p) < distance(a, p) ? q : a), null)
+    pairs[i] = best ?? p
+    if (best) free.splice(free.indexOf(best), 1)
+  }
+  return pairs
+}
+
+export function handoffDuration(sport, from, play) {
+  if (!MOVE_POSE[sport] || !from?.players || !play) return 0
+  const next = frameAt(sport, play, 0).players
+  const pairs = pairUp(from.players, next)
+  const gap = Math.max(0, ...next.map((p, i) => distance(pairs[i], p)))
+  if (gap < 0.005) return 0
+  return Math.round(Math.min(900, 250 + gap * 900))
+}
+
+export function handoffFrame(sport, from, play, k) {
+  const next = frameAt(sport, play, 0)
+  if (!next?.players || !MOVE_POSE[sport] || !from?.players) return next
+  const m = ease(clamp01(k))
+  const pairs = pairUp(from.players, next.players)
+  const players = next.players.map((p, i) => {
+    const a = pairs[i]
+    const moving = distance(a, p) > 0.002 && k < 1
+    // basketball has no plain run, so only the next ball carrier dribbles over
+    const pose = !moving ? p.pose : sport === 'basketball' && p !== next.actor ? 'ready' : MOVE_POSE[sport]
+    return {
+      ...p,
+      ...point(a, p, m),
+      lift: (a.lift ?? 0) * (1 - m),
+      size: lerp(a.size ?? p.size, p.size, m),
+      pose,
+      flip: moving ? p.x < a.x : p.flip,
+    }
+  })
+  return { ...next, players, actor: players[next.players.indexOf(next.actor)], trail: null }
+}
+
 // Replay time per play: scoring plays linger so the celebration lands
 export function playDuration(play) {
   if (!play) return 0
