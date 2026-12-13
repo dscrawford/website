@@ -236,7 +236,7 @@ describe('drawReplay', () => {
         const ctx = draw('basketball', play, 0, { hoop: img(119, 160) })
         const decals = ctx.calls
           .map((c, i) => ({ c, i }))
-          .filter(({ c }) => c.fn === 'fill' && c.globalAlpha === DECAL_ALPHA && [colors.away, colors.home].includes(c.fillStyle))
+          .filter(({ c, i }) => c.fn === 'fill' && c.globalAlpha === DECAL_ALPHA && ctx.calls[i - 1].fn === 'closePath')
           .map(({ c, i }) => ({ color: c.fillStyle, x: ctx.calls.slice(0, i).findLast((m) => m.fn === 'moveTo').args[0] }))
         expect(decals).toEqual([
           { color: colors.away, x: expect.any(Number) },
