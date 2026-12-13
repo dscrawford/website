@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { teamKits } from '../src/components/sports/replay/kit.js'
-import { yardToX } from '../src/components/sports/replay/surfaces.js'
+import { SPORTS, yardToX } from '../src/components/sports/replay/surfaces.js'
 
 const GAME = {
   id: '701',
@@ -37,16 +37,19 @@ function lane(id) {
 
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
 
-// Pixels close to the team color along the play's lane, between two yard lines
+// Pixels close to the team color along the play's lane, between two yard
+// lines, counted in surface pixels whatever the canvas resolution
 function trailPixels(canvas, { y, from, to, rgb }) {
-  return canvas.evaluate((c, { y, from, to, rgb }) => {
-    const row = c.getContext('2d').getImageData(Math.round(from * c.width), Math.round(y * c.height) - 2, Math.round((to - from) * c.width), 1).data
+  const surfaceWidth = SPORTS.football.surface.width
+  return canvas.evaluate((c, { y, from, to, rgb, surfaceWidth }) => {
+    const res = c.width / surfaceWidth
+    const row = c.getContext('2d').getImageData(Math.round(from * c.width), Math.round(y * c.height - 2 * res), Math.round((to - from) * c.width), 1).data
     let n = 0
     for (let i = 0; i < row.length; i += 4) {
       if (Math.abs(row[i] - rgb[0]) + Math.abs(row[i + 1] - rgb[1]) + Math.abs(row[i + 2] - rgb[2]) < 90) n++
     }
-    return n
-  }, { y, from, to, rgb })
+    return n / res
+  }, { y, from, to, rgb, surfaceWidth })
 }
 
 test('a gaining play leaves a dotted trail from the snap to the tackle', async ({ page }) => {
