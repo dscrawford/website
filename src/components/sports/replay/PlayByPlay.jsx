@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { sportConfig } from './surfaces.js'
 import { fromFeed, reel } from './fromFeed.js'
 import { frameAt, handoffFrame, handoffDuration, playDuration, scoreHold, SCORE_AT } from './frame.js'
@@ -46,11 +46,18 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
 
+// Polls rebuild every play; an unchanged one keeps its identity so the
+// replay doesn't restart it (a live game refetches every 5s)
+function useSame(value) {
+  const key = JSON.stringify(value ?? null)
+  return useMemo(() => JSON.parse(key), [key])
+}
+
 function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors }) {
   const cfg = sportConfig(sport)
   const canvasRef = useRef(null)
-  const play = plays[state.index]
-  const prev = plays[state.index - 1] ?? null
+  const play = useSame(plays[state.index])
+  const prev = useSame(plays[state.index - 1])
   const surface = useImage(cfg.surface.src)
   const sprite = useImage(cfg.sprite.src)
   const kitMask = useImage(cfg.sprite.kit)
@@ -58,7 +65,8 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
   const homeLogo = useImage(logos.home)
   const awayLogo = useImage(logos.away)
   const headshot = useImage(play?.player?.headshot)
-  const kits = useMemo(() => teamKits(teams.home, teams.away, feedColors), [teams.home, teams.away, feedColors])
+  const sameColors = useSame(feedColors)
+  const kits = useMemo(() => teamKits(teams.home, teams.away, sameColors ?? undefined), [teams.home, teams.away, sameColors])
   const colors = useMemo(() => ({ home: kits.home.primary, away: kits.away.primary }), [kits])
   // each side's strip is repainted once, not every frame
   const kitSprites = useMemo(
@@ -71,22 +79,31 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
     [surface, sprite, kitSprites, hoop, headshot, homeLogo, awayLogo]
   )
 
+  // What a frame is drawn with, read at paint time: an image arriving
+  // mid-play shows up on the next frame instead of restarting the play
+  const look = useMemo(() => ({ sport, cfg, images, side: play?.side, teams, colors, kits, scale: RES }), [sport, cfg, images, play?.side, teams, colors, kits])
+  const lookRef = useRef(look)
   // The last frame drawn, so the next play's players can run on from there
   const last = useRef(null)
-
-  // Paused plays show their outcome; the clock replays them from the snap
-  useEffect(() => {
-    const ctx = canvasRef.current?.getContext?.('2d')
-    const paint = (frame) => {
-      drawReplay(ctx, { sport, cfg, images, frame, side: play?.side, teams, colors, kits, scale: RES })
+  const paint = useRef(null)
+  useLayoutEffect(() => {
+    lookRef.current = look
+    paint.current = (frame) => {
+      drawReplay(canvasRef.current?.getContext?.('2d'), { ...lookRef.current, frame })
       if (frame?.players) last.current = { players: frame.players }
     }
-    const draw = (t) => paint(frameAt(sport, play, t, prev))
+  }, [look])
+
+  // Paused (or reduced-motion) plays show their outcome
+  useEffect(() => {
+    if (state.playing && !prefersReducedMotion()) return
+    paint.current(frameAt(sport, play, 1, prev))
+  }, [sport, play, prev, state.playing, look])
+
+  // The clock replays the play from the snap
+  useEffect(() => {
+    if (!state.playing) return undefined
     const reduced = prefersReducedMotion()
-    if (!state.playing || reduced) {
-      draw(1)
-      if (!state.playing) return undefined
-    }
     const from = last.current
     const lead = reduced ? 0 : handoffDuration(sport, from, play) / state.speed
     const duration = playDuration(play) / state.speed
@@ -98,12 +115,12 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
       start ??= now
       const elapsed = now - start
       if (elapsed < lead) {
-        paint(handoffFrame(sport, from, play, elapsed / lead))
+        paint.current(handoffFrame(sport, from, play, elapsed / lead))
         raf = requestAnimationFrame(step)
         return
       }
       const t = (elapsed - lead) / duration
-      if (!reduced) draw(Math.min(1, t))
+      if (!reduced) paint.current(frameAt(sport, play, Math.min(1, t), prev))
       if (play?.scoring && !landed && (reduced || t >= SCORE_AT)) {
         landed = true
         dispatch({ type: 'land' })
@@ -114,7 +131,7 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [sport, cfg, play, prev, state.playing, state.speed, state.seekedAt, images, teams, colors, kits, dispatch])
+  }, [sport, play, prev, state.playing, state.speed, state.seekedAt, dispatch])
 
   return (
     <canvas

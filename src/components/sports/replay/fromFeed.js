@@ -93,8 +93,9 @@ export function fromFeed(feed, sport, teams) {
         homeScore: next.home,
         awayScore: next.away,
         scoring: play.scoring ? { points: Math.max(gained.home, gained.away) } : null,
-        // a drive stays on one row, so each play starts where the last one's trail ended
-        lane: lane(sport === 'football' ? `${g}:${group.title}` : (play.id ?? plays.length)),
+        // a drive stays on one row, so each play starts where the last one's trail ended;
+        // keyed on the offense, not the title, which gains the result when the drive ends
+        lane: lane(sport === 'football' ? `${g}:${group.team ?? group.title}` : (play.id ?? plays.length)),
       }
       let fields = {}
       if (sport === 'football') {

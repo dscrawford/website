@@ -44,6 +44,13 @@ describe('fromFeed', () => {
     expect(hoops[0].lane).not.toBe(hoops[1].lane)
   })
 
+  it("keeps a live drive on its row when ESPN adds the drive's result", () => {
+    const drive = (title) => ({ title, team: 'DET', plays: [play('1', 'a', { kind: 'run', side: 'away', start: 70, end: 66 })] })
+    const during = fromFeed({ groups: [drive('DET')] }, 'football', TEAMS).plays[0]
+    const after = fromFeed({ groups: [drive('DET · Touchdown')] }, 'football', TEAMS).plays[0]
+    expect(after.lane).toBe(during.lane)
+  })
+
   it('credits points to whichever side the score moved for', () => {
     const feed = {
       groups: [
