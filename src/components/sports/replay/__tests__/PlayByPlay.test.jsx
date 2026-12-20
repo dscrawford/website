@@ -225,6 +225,32 @@ describe('PlayByPlay', () => {
     expect(current().textContent).toContain('punts 40 yards')
   })
 
+  it('keeps animating the current play through live polls that bring the same plays', () => {
+    const { rerender } = renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    // a live game page refetches every few seconds: fresh objects, same content
+    for (let now = 0; now <= 12000; now += 250) {
+      if (now % 1000 === 0) rerender(<PlayByPlay feed={structuredClone(FEED)} sport="football" game={GAME} />)
+      tick(now)
+    }
+    expect(current().textContent).toContain('field goal')
+  })
+
+  it('restarts the current play when a poll changes it', () => {
+    const { rerender } = renderPbp()
+    fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+    tick(0)
+    tick(4000)
+    const reviewed = structuredClone(FEED)
+    reviewed.groups[1].plays[1].replay.start = 30
+    rerender(<PlayByPlay feed={reviewed} sport="football" game={GAME} />)
+    tick(5000)
+    tick(9000) // would have finished without the restart
+    expect(current().textContent).toContain('TOUCHDOWN')
+  })
+
   it('keeps the current play scrolled into view inside the list', () => {
     renderPbp()
     const list = screen.getByRole('list', { name: 'Plays' })
