@@ -97,6 +97,17 @@
                 add_header Cache-Control "no-cache";
               }
 
+              # The sports app's service worker and manifest keep fixed
+              # names, so they must not get the 1y immutable cache below
+              location = /sports-sw.js {
+                add_header Cache-Control "no-cache";
+              }
+
+              location = /sports.webmanifest {
+                default_type application/manifest+json;
+                add_header Cache-Control "no-cache";
+              }
+
               location ~* \.(js|css|wasm|svg|ico|png|jpg|jpeg|gif|webp|woff2?)$ {
                 expires 1y;
                 add_header Cache-Control "public, immutable";

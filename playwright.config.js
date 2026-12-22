@@ -6,6 +6,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     headless: true,
+    // page.route can't see requests a service worker makes, so mocks would
+    // be bypassed; sports-app.spec.js opts back in to test the worker
+    serviceWorkers: 'block',
     launchOptions: {
       executablePath: process.env.CHROMIUM_PATH || 'chromium',
     },

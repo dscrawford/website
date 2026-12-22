@@ -12,6 +12,8 @@ import RankingsPage from './components/sports/RankingsPage.jsx'
 import StandingsPage from './components/sports/StandingsPage.jsx'
 import { hasPolls } from './components/sports/leagues.js'
 import SportsErrorBoundary from './components/sports/SportsErrorBoundary.jsx'
+import OfflineBanner from './components/sports/OfflineBanner.jsx'
+import useSportsApp, { isSportsPath } from './hooks/useSportsApp.js'
 import './App.css'
 
 function HomePage({ navigate }) {
@@ -178,7 +180,18 @@ function HomePage({ navigate }) {
 
 function App() {
   const { pathname, search, navigate } = useRoute()
+  useSportsApp(pathname)
+  const page = routePage(pathname, search, navigate)
+  if (!isSportsPath(pathname)) return page
+  return (
+    <>
+      {page}
+      <OfflineBanner />
+    </>
+  )
+}
 
+function routePage(pathname, search, navigate) {
   if (pathname === '/sports') {
     return (
       <SportsErrorBoundary>
