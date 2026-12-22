@@ -1,0 +1,15 @@
+.offline-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 214, 0, 0.5);
+  border-radius: 8px;
+  background: rgba(20, 20, 40, 0.95);
+  color: #ffd600;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
