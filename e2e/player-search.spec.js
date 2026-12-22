@@ -112,6 +112,25 @@ test.describe('Player search and pages', () => {
     await expect(page).toHaveURL(/\/sports\/401909450\?league=nba&date=2026-12-04$/)
   })
 
+  test('player page sums up the season above the games', async ({ page }) => {
+    const summary = [
+      { label: 'Totals', source: 'espn', stats: ['63', '18-29', '11', '10', '49'] },
+      { label: 'Averages', source: 'espn', stats: ['31.5', '9.0-14.5', '5.5', '5.0', '24.5'] },
+      { label: 'Median', source: 'games', stats: ['31.5', '9-14.5', '5.5', '5', '24.5'] },
+      { label: 'Min', source: 'games', stats: ['27', '8-13', '4', '4', '21'] },
+      { label: 'Max', source: 'games', stats: ['36', '10-16', '7', '6', '28'] },
+    ]
+    const withSummary = { ...LOG, sections: [{ ...LOG.sections[0], summary }] }
+    await page.route('**/api/scores/nba/players/1966*', (route) => route.fulfill(ok(withSummary)))
+    await page.goto('/sports/players/nba/1966')
+    const log = page.getByRole('region', { name: '2026-27 Regular Season' })
+    await expect(log.getByRole('row')).toHaveCount(8)
+    const max = log.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Max' }) })
+    await expect(max).toContainText('10-16')
+    await expect(log.getByRole('row').nth(1)).toContainText('Totals')
+    await expect(log.getByRole('row').nth(6)).toContainText('@ ATL')
+  })
+
   test('box score names link to player pages', async ({ page }) => {
     const box = {
       gameId: '401909450',

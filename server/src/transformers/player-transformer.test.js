@@ -212,6 +212,13 @@ describe('transformGamelog', () => {
     expect(transformGamelog(null).sections).toEqual([])
   })
 
+  it('summarizes each season type', () => {
+    const [post, regular] = transformGamelog(gamelog()).sections
+    expect(post.summary.map((r) => r.label)).toEqual(['Totals', 'Mean', 'Median', 'Min', 'Max'])
+    expect(regular.summary.find((r) => r.label === 'Totals').stats).toEqual(['34', '24'])
+    expect(regular.summary.find((r) => r.label === 'Max').stats).toEqual(['35', '30'])
+  })
+
   it('skips rows for events it has no details for', () => {
     const raw = gamelog()
     raw.seasonTypes[1].categories[0].events.push({ eventId: '999', stats: ['1', '1'] }, { eventId: 'x' })
