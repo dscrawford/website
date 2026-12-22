@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test'
 
 // /sports installs as a standalone Chrome app and still opens offline
 
+test.use({ serviceWorkers: 'allow' })
+
 const SCORES = { success: true, data: { leagues: {} }, error: null }
 
 test.beforeEach(async ({ context }) => {
@@ -22,7 +24,8 @@ test('Chrome considers /sports installable', async ({ page, request }) => {
 
   const cdp = await page.context().newCDPSession(page)
   const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors')
-  expect(installabilityErrors).toEqual([])
+  // Playwright contexts are always incognito, where Chrome never installs apps
+  expect(installabilityErrors.filter((e) => e.errorId !== 'in-incognito')).toEqual([])
 
   const manifest = await (await request.get('/sports.webmanifest')).json()
   expect(manifest).toMatchObject({ start_url: '/sports', scope: '/sports', display: 'standalone' })
