@@ -326,8 +326,11 @@ function dropThrough(t, t0, hoop, dir) {
   return { x: out(0.5 + k * 0.5), y: hoop.y, lift: Math.sin(Math.PI * k) * 0.04 }
 }
 
+// Where a miss comes to rest on the floor: off the rim, or swatted away
+const missRest = (hoop, dir, blocked) => (blocked ? { x: hoop.x - dir * 0.06, y: hoop.y + 0.1 } : { x: hoop.x - dir * 0.09, y: hoop.y + 0.08 })
+
 // Off the front of the rim and away onto the floor at `away`
-function rimOut(t, t0, hoop, dir, away = { x: hoop.x - dir * 0.09, y: hoop.y + 0.08 }, t1 = t0 + 0.24) {
+function rimOut(t, t0, hoop, dir, away = missRest(hoop, dir, false), t1 = t0 + 0.24) {
   const front = { x: hoop.x - dir * RIM_R, y: hoop.y }
   const k = phase(t, t0, t1)
   return { ...point(front, away, k), lift: lerp(RIM + 0.01, 0, k) + Math.sin(Math.PI * k) * 0.08 }
@@ -336,7 +339,7 @@ function rimOut(t, t0, hoop, dir, away = { x: hoop.x - dir * 0.09, y: hoop.y + 0
 // The ball once it leaves the shooter's hands at `hand`
 function shotBall(play, t, hoop, dir, hand) {
   if (play.blocked) {
-    const miss = { x: hoop.x - dir * 0.06, y: hoop.y + 0.1 }
+    const miss = missRest(hoop, dir, true)
     const k = phase(t, RELEASE, 0.75)
     return { ...point(hand, miss, k), lift: lerp(hand.lift, 0, k) + Math.sin(Math.PI * k) * 0.15 }
   }
@@ -367,12 +370,18 @@ function dunker(play, t, { hoop, dir, flip, spot }) {
 
 const LIVE_BASKETBALL = new Set([...Object.keys(SHOT_TITLES), 'rebound', 'turnover'])
 export const PASS = [0.18, 0.34] // an assist leaves the passer's hands, then reaches the shooter
-// A rebound replays the miss: it clanks off the rim, hits the floor once, and
-// the rebounder takes it at the top of the bounce and the top of his leap
+// A rebound with no miss before it replays one: it clanks off the rim, hits
+// the floor once, and the rebounder takes it at the top of the bounce and the
+// top of his leap. After a miss the ball is already loose, so it rolls on instead
 export const REBOUND = { clank: 0.12, floor: 0.36, grab: 0.58, land: 0.68 }
 const JUMP = 0.05
 
-function reboundBall(t, hoop, dir, land, grab) {
+function reboundBall(t, hoop, dir, land, grab, afterMiss) {
+  if (afterMiss && t < REBOUND.floor) {
+    // on from where the miss left it, one low hop
+    const k = phase(t, 0, REBOUND.floor)
+    return { ...point(missRest(hoop, dir, afterMiss === 'block'), land, k), lift: Math.sin(Math.PI * k) * 0.04 }
+  }
   if (t < REBOUND.clank) {
     // the tail of the missed shot, dropping onto the front of the rim
     const from = { x: hoop.x - dir * 0.12, y: hoop.y }
@@ -458,11 +467,12 @@ function basketballFrame(play, t) {
       return { ...point(spot, out, ease(phase(tt, 0.75, 1))), pose: 'dribble', flip: dir > 0 }
     }
     const grab = handsSpot(moves.actor(REBOUND.grab))
-    ball = reboundBall(t, hoop, dir, point(hoop, grab, 0.6), grab)
+    ball = reboundBall(t, hoop, dir, point(hoop, grab, 0.6), grab, play.afterMiss)
     // he grows into the ball carrier as it comes off the floor to him
     holders = [['actor', REBOUND.grab, REBOUND.floor]]
-    hits = [{ at: REBOUND.clank, net: 0.25, board: 0.8 }]
-    if (t >= REBOUND.grab) pop = popup('REBOUND', spot)
+    if (!play.afterMiss) hits = [{ at: REBOUND.clank, net: 0.25, board: 0.8 }]
+    // beside the leap, toward mid-court, not across the body
+    if (t >= REBOUND.grab) pop = popup('REBOUND', { x: spot.x - dir * 0.12, y: spot.y })
   } else if (play.kind === 'turnover') {
     // knocked loose mid-drive; the nearest defender scoops it and goes
     const drive = point(spot, hoop, 0.12)
@@ -637,7 +647,9 @@ function handoffBall(from, play, next, players, k) {
   const target = holder ? carried(holder, -left, 0) : next.ball
   if (!from.ball) return target
   const w = holder ? ease(phase(k, 0, 0.45)) : ease(k)
-  return { ...point(from.ball, target, w), lift: lerp(from.ball.lift, target.lift, w) + Math.sin(Math.PI * w) * 0.05 }
+  // a ball that barely moves rolls rather than hops
+  const hop = 0.05 * Math.min(1, ballGap(from.ball, next.ball) / 0.1)
+  return { ...point(from.ball, target, w), lift: lerp(from.ball.lift, target.lift, w) + Math.sin(Math.PI * w) * hop }
 }
 
 export function handoffFrame(sport, from, play, k) {

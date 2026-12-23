@@ -85,10 +85,18 @@ test('basketball: the ball is drawn on every frame, and a rebound animates', asy
 
   const rebound = frames.filter((f) => /defensive rebound/.test(f.label))
   expect(rebound.length).toBeGreaterThan(10)
-  // off the rim, down to the floor, and up into the rebounder's leap
+  // down on the floor, and up into the rebounder's leap
   const lifts = rebound.map((f) => f.lift)
   expect(Math.max(...lifts)).toBeGreaterThan(0.25)
   expect(Math.min(...lifts)).toBeLessThan(0.08)
+  // it follows the miss, so there is no second clank: the ball lies loose on
+  // the floor, then only rises, off its last hop into the rebounder's leap
+  const leap = rebound.findIndex((f) => f.pose === 'rebound')
+  expect(leap).toBeGreaterThan(3)
+  const before = rebound.slice(0, leap).map((f) => f.lift)
+  const up = before.findIndex((lift) => lift > 0.08)
+  expect(up).toBeGreaterThan(3)
+  for (let i = up + 1; i < before.length; i++) expect(before[i], `frame ${i}: ${before}`).toBeGreaterThan(before[i - 1])
   const poses = new Set(rebound.map((f) => f.pose))
   expect(poses).toContain('run')
   expect(poses).toContain('rebound')

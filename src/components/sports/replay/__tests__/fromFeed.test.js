@@ -113,6 +113,22 @@ describe('fromFeed', () => {
     expect(foul.spot.x).toBeGreaterThan(0.5)
   })
 
+  it('tells a rebound it follows a miss, skipping substitutions in between', () => {
+    const shot = (id, kind, extra = {}) => play(id, kind, { kind, side: 'home', spot: null, made: false, ...extra })
+    const board = (id) => play(id, 'board', { kind: 'rebound', side: 'away', spot: null })
+    const sub = (id) => play(id, 'sub', { kind: 'substitution', side: 'away' })
+    const feed = {
+      groups: [
+        { title: 'Q1', plays: [board('0'), shot('1', 'jumper'), board('2'), shot('3', 'layup', { blocked: true }), sub('4'), board('5')] },
+        { title: 'Q2', plays: [shot('6', 'free-throw'), board('7'), shot('8', 'three', { made: true }), board('9'), shot('10', 'dunk'), play('11', 'foul', { kind: 'foul', side: 'away' }), board('12')] },
+      ],
+    }
+    const { plays } = fromFeed(feed, 'basketball', TEAMS)
+    // the feed can start mid-game; a make, or anything else in between, leaves no loose ball
+    expect(plays.filter((p) => p.kind === 'rebound').map((p) => p.afterMiss)).toEqual([null, 'rim', 'block', 'rim', null, null])
+    expect(plays.find((p) => p.kind === 'jumper').afterMiss).toBeUndefined()
+  })
+
   it('aims baseball hits by direction and carries homers past the wall', () => {
     const feed = {
       groups: [

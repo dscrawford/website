@@ -226,6 +226,83 @@ describe('basketball: rebounds', () => {
   })
 })
 
+describe('basketball: a rebound after a miss', () => {
+  const miss = KINDS[1]
+  const blocked = KINDS[2]
+  const ftMiss = KINDS[7]
+  const after = (board, from) => ({ ...board, afterMiss: from.blocked ? 'block' : 'rim' })
+  const pairs = [
+    [after(KINDS[8], miss), miss],
+    [after(KINDS[9], miss), miss],
+    [after(KINDS[8], blocked), blocked],
+    [after(KINDS[9], ftMiss), ftMiss],
+  ]
+  const boards = pairs.map(([board]) => board)
+  const at = (play, t) => frameAt('basketball', play, t)
+
+  it('starts from the loose ball where the miss left it', () => {
+    for (const [board, from] of pairs) {
+      expect(gap(at(board, 0).ball, at(from, 1).ball), from.kind).toBeLessThan(0.005)
+      expect(at(board, 0).carrier).toBeNull()
+    }
+  })
+
+  it('does not show the miss again: no clank, the ball stays low until the leap', () => {
+    for (const board of boards) {
+      const grab = at(board, REBOUND.grab)
+      for (const t of samples(200).map((k) => k * REBOUND.grab)) {
+        const f = at(board, t)
+        expect(f.ball.lift, `t=${t}`).toBeLessThanOrEqual(grab.ball.lift + 1e-9)
+        expect(f.hoop.shake).toBe(0)
+        expect(f.hoop.stretch).toBe(0)
+      }
+      // still rolling while the rebounder runs in
+      expect(gap(at(board, 0).ball, at(board, REBOUND.floor).ball)).toBeGreaterThan(0.01)
+    }
+  })
+
+  it('leaps in the rebound pose and grabs it, then lands as before', () => {
+    const [oboard, dboard] = boards
+    const grab = at(oboard, REBOUND.grab)
+    expect(grab.actor.pose).toBe('rebound')
+    expect(grab.carrier).toBe('actor')
+    expect(gap(grab.ball, handsSpot(grab.actor))).toBeLessThan(0.005)
+    expect(at(oboard, 1).actor).toMatchObject({ pose: 'ready', lift: 0 })
+    expect(at(dboard, 0.9).actor.pose).toBe('dribble')
+  })
+
+  it('never jumps along the way', () => {
+    for (const board of boards) {
+      let last = at(board, 0)
+      for (const t of samples(400).slice(1)) {
+        const f = at(board, t)
+        if (gap(last.ball, f.ball) > 0.03) expect(carrierOf(last)?.pose).not.toBe(carrierOf(f).pose)
+        last = f
+      }
+    }
+  })
+
+  it('keeps the ball on the floor through the hand-off from the miss', () => {
+    for (const [board, from] of pairs) {
+      const f = at(from, 1)
+      const end = { players: f.players, ball: f.ball }
+      for (const k of samples(100)) expect(handoffFrame('basketball', end, board, k).ball.lift, `${from.kind} k=${k}`).toBeLessThan(0.01)
+    }
+  })
+})
+
+describe('basketball: the rebound popup', () => {
+  it('sits beside the leaping rebounder, not across them', () => {
+    for (const board of [KINDS[8], KINDS[9], { ...KINDS[8], afterMiss: 'rim' }]) {
+      const f = frameAt('basketball', board, REBOUND.grab)
+      expect(f.popup.text).toBe('REBOUND')
+      expect(Math.abs(f.popup.x - f.actor.x)).toBeGreaterThan(0.08)
+      // toward mid-court, where there is room for it
+      expect(Math.abs(f.popup.x - 0.5)).toBeLessThan(Math.abs(f.actor.x - 0.5))
+    }
+  })
+})
+
 describe('basketball: turnovers and fouls', () => {
   it('knocks the ball loose to a defender, who takes it the other way', () => {
     const to = KINDS[10]
