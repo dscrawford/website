@@ -59,7 +59,7 @@ describe('fromFeed', () => {
           plays: [
             play('1', 'TD', { kind: 'touchdown', side: 'away', start: 20, end: -5, player: { name: 'A' } }, { scoring: true, awayScore: 7 }),
             // a pick-six: the offense threw it, the defense scored
-            play('2', 'Pick six', { kind: 'interception', side: 'away', start: 50, end: 0 }, { scoring: true, awayScore: 7, homeScore: 6 }),
+            play('2', 'Pick six', { kind: 'interception', side: 'away', start: 50, end: 105 }, { scoring: true, awayScore: 7, homeScore: 6 }),
             play('3', 'Run', { kind: 'run', side: 'home', start: 30, end: 33 }, { awayScore: null, homeScore: null }),
           ],
         },
@@ -67,7 +67,7 @@ describe('fromFeed', () => {
     }
     const [td, pick, run] = fromFeed(feed, 'football', TEAMS).plays
     expect(td).toMatchObject({ scorer: 'away', scoring: { points: 7 }, player: { name: 'A' } })
-    expect(pick).toMatchObject({ side: 'away', scorer: 'home', scoring: { points: 6 } })
+    expect(pick).toMatchObject({ side: 'away', scorer: 'home', scoring: { points: 6 }, end: 105, homeScore: 6, awayScore: 7 })
     // missing scores carry the last known ones
     expect(run).toMatchObject({ homeScore: 6, awayScore: 7, scoring: null })
   })

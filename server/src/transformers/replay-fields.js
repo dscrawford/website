@@ -76,6 +76,20 @@ export function footballScorer(text, via, players) {
   return (via === 'pass' ? found[1] : null)?.player ?? found[0]?.player ?? null
 }
 
+// The defender on a pick: the text names the passer and receiver first, so only
+// the name right after "INTERCEPTED by" counts; typed participants back it up
+export function footballInterceptor(text, players, participants) {
+  const after = text?.match(/intercepted by (.+)/i)?.[1]
+  if (after) {
+    for (const player of players.values()) {
+      if ([shortForm(player.name), player.name].some((n) => n && after.startsWith(n))) return player
+    }
+  }
+  const listed = Array.isArray(participants) ? participants : []
+  const id = athlete(listed.find((p) => /intercept/i.test(str(p?.type, 32) ?? ''))?.athlete?.id)
+  return (id && players.get(id)) ?? null
+}
+
 // ---- football --------------------------------------------------------------
 
 const FOOTBALL_KINDS = {
@@ -93,9 +107,10 @@ const FOOTBALL_KINDS = {
   68: 'touchdown',
   32: 'touchdown',
   34: 'touchdown',
-  36: 'touchdown',
   39: 'touchdown',
   26: 'interception',
+  // "Interception Return Touchdown", a pick six
+  36: 'interception',
   63: 'interception',
   9: 'fumble',
   29: 'fumble',
@@ -125,6 +140,8 @@ export function footballReplay(play, sides) {
   let end = yardLine(play?.end, sides)
   if (kind === 'touchdown' && side) end = side === 'home' ? 105 : -5
   if (kind === 'field-goal' && side) end = side === 'home' ? 110 : -10
+  // a pick six is run back into the end zone the defense attacks
+  if (typeId === 36 && side) end = side === 'home' ? -5 : 105
   const down = num(play?.start?.down, 1, 4)
   return {
     kind,

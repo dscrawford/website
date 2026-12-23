@@ -86,6 +86,26 @@ function GameRow({ game, leagueKey, labels, navigate }) {
   )
 }
 
+const SUMMARY_NOTE = Object.freeze({ espn: 'Season figure from ESPN', games: 'Worked out from the games below' })
+
+// Season totals and spread, above the games so its columns line up with theirs
+function SummaryRows({ rows, labels }) {
+  return (
+    <tbody className="player-summary" aria-label="Season summary">
+      {rows.map((row) => (
+        <tr key={row.label} className={`player-summary-row player-summary-row--${row.source}`}>
+          <th scope="row" colSpan={3} className="box-player-col player-summary-label" title={SUMMARY_NOTE[row.source]}>
+            {row.label}
+          </th>
+          {labels.map((_, i) => (
+            <td key={i}>{row.stats[i] || '—'}</td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  )
+}
+
 function GameLog({ data, leagueKey, navigate }) {
   const sport = SPORT[leagueKey]
   const group = data.category ?? undefined
@@ -104,6 +124,7 @@ function GameLog({ data, leagueKey, navigate }) {
               ))}
             </tr>
           </thead>
+          {section.summary?.length > 0 && <SummaryRows rows={section.summary} labels={data.labels} />}
           <tbody>
             {section.games.map((game) => (
               <GameRow key={game.id} game={game} leagueKey={leagueKey} labels={data.labels} navigate={navigate} />

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { drawReplay, RIM_FRONT, NET_FRONT, DECAL_ALPHA } from '../drawReplay.js'
 import { SPORTS } from '../surfaces.js'
 import { frameAt, SCORE_AT } from '../frame.js'
-import { teamKits } from '../kit.js'
+import { teamKits, numberInk } from '../kit.js'
 
 // Records every canvas call (and the style in force) so a frame's drawing
 // can be asserted without a real canvas
@@ -349,6 +349,22 @@ describe('drawReplay', () => {
       // banner and head, on top of the end-zone decal every frame has
       expect(logos(withLogo) - logos(draw('football', run, 1, { sprite, logos: { home: logo } }))).toBe(2)
       expect(faces(draw('football', run, 1, { headshot: head, sprite }))).toHaveLength(0)
+    })
+
+    it("goes on the interceptor's head, in the defense's colors, with no points", () => {
+      const pick = { ...run, kind: 'interception', start: 20, end: 45, homeScore: 10, awayScore: 3, player: { name: 'Kyle Hamilton', jersey: '14' } }
+      const ctx = draw('football', pick, 1, { headshot: head, sprite })
+      expect(faces(ctx)).toHaveLength(2)
+      const [x, y] = headSpot(pick)
+      expect(faces(ctx).some((c) => Math.abs(centre(c)[0] - x) < 1 && Math.abs(centre(c)[1] - y) < 1)).toBe(true)
+      expect(texts(ctx)).toEqual(expect.arrayContaining(['INTERCEPTION!', '#14 Kyle Hamilton', 'BUF 3', 'KC 10']))
+      expect(texts(ctx).some((t) => t.includes('+'))).toBe(false)
+      // nothing went on the board, so neither score line is picked out
+      const lines = ctx.calls.filter((c) => c.fn === 'fillText' && /^(BUF|KC) \d+$/.test(c.args[0]))
+      expect(lines.map((c) => c.fillStyle)).toEqual(['#ffffff', '#ffffff'])
+      // the banner trim and the jersey number are the defense's
+      expect(ctx.calls.some((c) => c.fn === 'fillRect' && c.fillStyle === colors.away && c.args[3] === 4)).toBe(true)
+      expect(ctx.calls.find((c) => c.fn === 'fillText' && c.args[0] === '14').fillStyle).toBe(numberInk(kits.away))
     })
 
     it('stays on the banner alone when the other side scores, as on a safety', () => {
