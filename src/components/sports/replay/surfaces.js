@@ -24,10 +24,8 @@ export const SPORTS = Object.freeze({
     heads: { ready: [25, 41], dribble: [30, 43], run: [28, 38], shoot: [21, 25], dunk: [25, 25], rebound: [22, 21], pass: [15, 37], celebrate: [21, 38] },
     actorHeight: 0.26,
     chest: { ready: [22, 55], dribble: [19, 54], run: [24, 52], shoot: [22, 39], dunk: [24, 40], rebound: [23, 38], pass: [15, 55], celebrate: [23, 54] },
-    // where the ball sits in each pose, px; none of the art has a ball painted
-    // in, so the code draws it here: under the low palm on a dribble, overhead
-    // on a shot, dunk or rebound, out front on a pass. Some spots sit at or
-    // past the frame edge; the ball is drawn on the court, not in the frame
+    // where the code draws the ball in each pose, px (the art has none); some
+    // sit past the frame edge, fine since the ball is drawn on the court
     hands: { ready: [26, 64], dribble: [39, 73], run: [28, 62], shoot: [23, 10], dunk: [36.5, 3], rebound: [23.5, 3], pass: [40, 44], celebrate: [30, 63] },
     // top of the raised hands in each pose's frame, px from the top
     reach: { shoot: 14, dunk: 7, rebound: 1, celebrate: 24 },

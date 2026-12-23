@@ -237,8 +237,8 @@ function footballFrame(play, t) {
 }
 
 // ---- basketball ------------------------------------------------------------
-// The art has no ball painted in, so the ball is simulated: on every frame it
-// is either flying on its own or carried at its holder's `hands` spot
+// The art has no ball in it: every frame the ball flies loose or sits at its
+// holder's `hands` spot
 
 const SHOT_TITLES = {
   three: '3-POINTER!',
@@ -629,9 +629,8 @@ export function handoffDuration(sport, from, play) {
   return Math.round(Math.min(900, 250 + gap * 900))
 }
 
-// The ball from where the last play left it to where the next one starts.
-// A carrier picks it up early and dribbles, on a beat timed back from the
-// snap so it is in the palm as the play begins; a loose ball just flies there
+// The next carrier picks the ball up early and dribbles on a beat timed back
+// from the snap, so it is in the palm as the play starts; a loose ball flies
 function handoffBall(from, play, next, players, k) {
   const holder = players.find((p) => p.role === next.carrier)
   const left = (1 - k) * handoffDuration('basketball', from, play)
