@@ -131,6 +131,16 @@ describe('footballReplay', () => {
     expect(footballReplay({ type: { id: '70' } }, SIDES).kind).toBe('coin-toss')
   })
 
+  it("takes type 36 as a pick six, returned into the defense's end zone", () => {
+    // ATL (home) picked off at its own 30; DET (away) runs it back past yard 0
+    const homePick = footballReplay({ type: { id: '36', text: 'Interception Return Touchdown' }, start: spot('1', 70), end: spot('8', 0) }, SIDES)
+    expect(homePick).toMatchObject({ kind: 'interception', side: 'home', start: 30, end: -5, via: null })
+    // DET (away) picked off at ATL's 40; ATL returns it past yard 100
+    expect(footballReplay({ type: { id: '36' }, start: spot('8', 40), end: { yardsToEndzone: 0 } }, SIDES)).toMatchObject({ kind: 'interception', side: 'away', end: 105 })
+    // a plain pick keeps the spot the return ended
+    expect(footballReplay({ type: { id: '26' }, start: spot('1', 70), end: spot('8', 55) }, SIDES)).toMatchObject({ kind: 'interception', end: 55 })
+  })
+
   it('rejects out-of-range numbers and unknown types', () => {
     const r = footballReplay({ type: { id: '999' }, start: spot('1', 500, { down: 9, distance: 10 }), end: spot('77', 10) }, SIDES)
     expect(r).toMatchObject({ kind: 'other', start: null, end: null, down: null, distance: null })

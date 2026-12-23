@@ -269,7 +269,9 @@ describe('transformPlays: replay fields', () => {
     const pick = (id, scoringPlay) => ({
       id,
       text: 'J.Goff pass short right intended for A.St. Brown INTERCEPTED by K.Hamilton at BLT 30. K.Hamilton to BLT 45 for 15 yards',
-      type: { id: '26' },
+      // ESPN types a pick six 36, "Interception Return Touchdown", with no participants
+      type: { id: scoringPlay ? '36' : '26' },
+      participants: [],
       scoringPlay,
       start: { team: { id: '2' }, yardsToEndzone: 40, down: 2, distance: 5 },
       end: { team: { id: '1' }, yardsToEndzone: 55 },
@@ -277,7 +279,7 @@ describe('transformPlays: replay fields', () => {
     const drives = { previous: [{ id: 'd1', team: { abbreviation: 'DET' }, plays: [pick('1', false), pick('2', true)] }] }
     const [plain, six] = transformPlays({ header, boxscore, drives }, 'football').groups[0].plays
     expect(plain.replay).toMatchObject({ kind: 'interception', player: { name: 'Kyle Hamilton', jersey: '14' } })
-    expect(six.replay).toMatchObject({ kind: 'interception', player: { name: 'Kyle Hamilton' } })
+    expect(six.replay).toMatchObject({ kind: 'interception', end: 105, player: { name: 'Kyle Hamilton' } })
     expect(six.scoring).toBe(true)
   })
 

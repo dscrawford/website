@@ -89,6 +89,20 @@ const THROW = 0.2
 
 const LIVE_FOOTBALL = new Set(['run', 'pass', 'incomplete', 'sack', 'safety', 'interception', 'fumble', 'kickoff', 'punt', 'field-goal', 'extra-point', 'two-point', 'touchdown'])
 
+// A pick is shown ten yards past the line, inside the field; a return that ended
+// further downfield than that is caught where it ended
+const PICK_DEPTH = 10
+// the longest return still reaches its spot by SCORE_AT + RETURN_TIME
+const RETURN_TIME = 0.2
+const FULL_RETURN = 30
+
+function pickSpot(play, dir) {
+  const start = play.start ?? 50
+  const end = play.end ?? start
+  const at = Math.max(1, Math.min(99, start + dir * PICK_DEPTH))
+  return (end - at) * dir > 0 ? end : at
+}
+
 function pickSide(id) {
   let h = 0
   for (const ch of String(id ?? '')) h = (h + ch.charCodeAt(0)) >>> 0
@@ -158,12 +172,18 @@ function footballFrame(play, t) {
     }
     case 'interception': {
       const picker = receiver === 'wr1' ? 'cb1' : 'cb2'
-      passTo(e)
-      moves[receiver] = runTo(home(receiver), short, 0.05, 0.55)
-      const toBall = runTo(home(picker), e, 0.05, 0.55)
-      moves[picker] = (tt) => (tt > 0.55 ? { ...e, pose: tt > SCORE_AT ? 'celebrate' : 'run', flip: !flip } : toBall(tt))
+      const spot = pickSpot(play, dir)
+      const caught = { x: yardToX(spot), y }
+      passTo(caught)
+      moves[receiver] = runTo(home(receiver), { x: caught.x - dir * 1.5 * YARD, y: y + 0.05 }, 0.05, 0.55)
+      const toBall = runTo(home(picker), caught, 0.05, 0.55)
+      // longer returns take longer, never past SCORE_AT + RETURN_TIME
+      const yards = Math.abs(spot - (play.end ?? spot))
+      const arrive = 0.55 + (SCORE_AT + RETURN_TIME - 0.55) * Math.max(0.01, Math.min(1, yards / FULL_RETURN))
+      const back = runTo(caught, e, 0.55, arrive, !flip)
+      moves[picker] = (tt) => (tt > 0.55 ? { ...back(tt), pose: tt > SCORE_AT && tt >= arrive ? 'celebrate' : 'run' } : toBall(tt))
       holders = [['qb', 0], [picker, 0.55, THROW]]
-      if (t > 0.6) pop = popup(FOOTBALL_POPUPS.interception, e, 'alert')
+      if (t > 0.6) pop = popup(FOOTBALL_POPUPS.interception, caught, 'alert')
       break
     }
     case 'fumble': {

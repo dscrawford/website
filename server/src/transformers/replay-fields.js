@@ -107,9 +107,10 @@ const FOOTBALL_KINDS = {
   68: 'touchdown',
   32: 'touchdown',
   34: 'touchdown',
-  36: 'touchdown',
   39: 'touchdown',
   26: 'interception',
+  // "Interception Return Touchdown", a pick six
+  36: 'interception',
   63: 'interception',
   9: 'fumble',
   29: 'fumble',
@@ -139,6 +140,8 @@ export function footballReplay(play, sides) {
   let end = yardLine(play?.end, sides)
   if (kind === 'touchdown' && side) end = side === 'home' ? 105 : -5
   if (kind === 'field-goal' && side) end = side === 'home' ? 110 : -10
+  // a pick six is run back into the end zone the defense attacks
+  if (typeId === 36 && side) end = side === 'home' ? -5 : 105
   const down = num(play?.start?.down, 1, 4)
   return {
     kind,
