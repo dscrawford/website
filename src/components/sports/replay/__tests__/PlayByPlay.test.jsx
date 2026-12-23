@@ -333,6 +333,29 @@ describe('PlayByPlay', () => {
       expect(current().textContent).toContain('three point jumper')
     })
 
+    it('marks where the ball and the actor are on every painted frame, for tests to read', () => {
+      const { container } = renderSubs()
+      const canvas = container.querySelector('canvas')
+      // paused on the three: its outcome, the miss lying off the rim
+      const [x, y, lift] = canvas.dataset.ball.split(',').map(Number)
+      expect(x).toBeLessThan(0.2)
+      expect(y).toBeGreaterThan(0)
+      expect(lift).toBeCloseTo(0, 2)
+      expect(canvas.dataset.pose).toBe('shoot')
+      fireEvent.click(screen.getByRole('button', { name: 'Previous play' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+      tick(0)
+      const seen = new Set()
+      for (let ms = 0; ms < 2600; ms += 50) {
+        tick(ms)
+        expect(canvas.dataset.ball).toMatch(/^[\d.]+,[\d.]+,-?[\d.]+$/)
+        seen.add(canvas.dataset.pose)
+      }
+      // the rebounder runs in and leaps for it
+      expect(seen).toContain('run')
+      expect(seen).toContain('rebound')
+    })
+
     it('sends a click on a substitution to the next play it leads into', () => {
       renderSubs()
       fireEvent.click(screen.getByRole('button', { name: /Sam Hauser enters/ }))

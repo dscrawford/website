@@ -1,4 +1,4 @@
-import { SPORTS, yardToX, attackDir, hoopFor } from './surfaces.js'
+import { SPORTS, yardToX, attackDir } from './surfaces.js'
 import { footballCast, basketballCast, playHoop, assemble, holderAt, YARD } from './team.js'
 
 // One moment (t in 0..1) of a play as plain data for the canvas. Positions
@@ -9,6 +9,7 @@ const lerp = (a, b, k) => a + (b - a) * k
 const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2)
 const phase = (t, from, to) => clamp01((t - from) / (to - from))
 const point = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) })
+const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y)
 
 function arc(from, to, k, height) {
   return { ...point(from, to, k), lift: Math.sin(Math.PI * k) * height }
@@ -236,6 +237,8 @@ function footballFrame(play, t) {
 }
 
 // ---- basketball ------------------------------------------------------------
+// The art has no ball painted in, so the ball is simulated: on every frame it
+// is either flying on its own or carried at its holder's `hands` spot
 
 const SHOT_TITLES = {
   three: '3-POINTER!',
@@ -245,22 +248,53 @@ const SHOT_TITLES = {
   'free-throw': 'FREE THROW',
 }
 
-const HOOP = SPORTS.basketball.hoop
+const BB = SPORTS.basketball
+const HOOP = BB.hoop
 const RIM = HOOP.rimLift
 const NET = HOOP.netDepth
-const RIM_R = HOOP.rimRadius / SPORTS.basketball.surface.width
+const RIM_R = HOOP.rimRadius / BB.surface.width
+// sprite px → surface heights at full size, and surface heights → widths
+const PX = BB.actorHeight / BB.sprite.frameHeight
+const ASPECT = BB.surface.height / BB.surface.width
 // The ball reaches the rim just before the score lands, so it is falling
 // through the net as the scoreboard ticks
 const RIM_AT = SCORE_AT - 0.04
-const RELEASE = 0.24 // over the shooter's head
-// Feet-off-the-floor height that puts a pose's hands (or ball) at the rim
-const handsAtRim = (pose) => {
-  const { actorHeight, reach, sprite } = SPORTS.basketball
-  return RIM - actorHeight * (1 - reach[pose] / sprite.frameHeight)
-}
-const SLAM = handsAtRim('dunk') + 0.03 // ball just over the rim
-const HANG = handsAtRim('celebrate') + 0.005
+const SHOOT = 0.4 // set at the spot, ball overhead
+const RELEASE = 0.42 // and away
+// Feet-off-the-floor height that puts sprite row `y` (px from the top) at the rim
+const atRim = (y) => RIM - (BB.sprite.frameHeight - y) * PX
+const SLAM = atRim(BB.hands.dunk[1]) + 0.02 // ball just over the rim
+const HANG = atRim(BB.reach.celebrate) + 0.005
 const DIP = 0.012
+
+/// Where the ball sits on a player: their pose's `hands` spot, on the court
+export function handsSpot(p) {
+  const [hx, hy] = BB.hands[p.pose] ?? BB.hands.ready
+  const px = PX * (p.size ?? 1)
+  const across = (hx - BB.sprite.frameWidth / 2) * px * ASPECT
+  return { x: p.x + (p.flip ? -across : across), y: p.y, lift: (p.lift ?? 0) + (BB.sprite.frameHeight - hy) * px }
+}
+
+export const DRIBBLE_MS = 420
+const GATHER_MS = 120
+// One dribble, k from the palm round to the palm: fastest off the floor,
+// slowing into the hand like a real bounce
+const bounce = (k) => 1 - (1 - Math.abs(2 * k - 1)) ** 2
+
+// The ball on its carrier `ms` after they got it. A dribbler bounces it on a
+// real-time beat and gathers it into the palm by `until`, when it leaves
+function carried(p, ms, until = Infinity) {
+  const hand = handsSpot(p)
+  if (p.pose !== 'dribble') return hand
+  const k = (((ms / DRIBBLE_MS) % 1) + 1) % 1
+  const settle = clamp01((until - ms) / GATHER_MS)
+  return { ...hand, lift: hand.lift * (1 - settle * (1 - bounce(k))) }
+}
+
+// Flat and quick, hands to hands
+function chestPass(from, to, k) {
+  return { ...point(from, to, k), lift: lerp(from.lift, to.lift, k) + Math.sin(Math.PI * k) * 0.015 }
+}
 
 // How a struck net or board settles: a damped wobble from t0
 function ring(t, t0, freq, decay) {
@@ -292,131 +326,197 @@ function dropThrough(t, t0, hoop, dir) {
   return { x: out(0.5 + k * 0.5), y: hoop.y, lift: Math.sin(Math.PI * k) * 0.04 }
 }
 
-// Off the front of the rim and away onto the floor
-function rimOut(t, t0, hoop, dir) {
+// Off the front of the rim and away onto the floor at `away`
+function rimOut(t, t0, hoop, dir, away = { x: hoop.x - dir * 0.09, y: hoop.y + 0.08 }, t1 = t0 + 0.24) {
   const front = { x: hoop.x - dir * RIM_R, y: hoop.y }
-  const away = { x: hoop.x - dir * 0.09, y: hoop.y + 0.08 }
-  const k = phase(t, t0, t0 + 0.24)
+  const k = phase(t, t0, t1)
   return { ...point(front, away, k), lift: lerp(RIM + 0.01, 0, k) + Math.sin(Math.PI * k) * 0.08 }
 }
 
-function shotBall(play, t, hoop, dir) {
-  if (t < 0.42) return null
+// The ball once it leaves the shooter's hands at `hand`
+function shotBall(play, t, hoop, dir, hand) {
   if (play.blocked) {
     const miss = { x: hoop.x - dir * 0.06, y: hoop.y + 0.1 }
-    const k = phase(t, 0.42, 0.75)
-    return { ...point(play.spot ?? hoop, miss, k), lift: lerp(RELEASE, 0, k) + Math.sin(Math.PI * k) * 0.15 }
+    const k = phase(t, RELEASE, 0.75)
+    return { ...point(hand, miss, k), lift: lerp(hand.lift, 0, k) + Math.sin(Math.PI * k) * 0.15 }
   }
   if (t < RIM_AT) {
     const target = play.made ? hoop : { x: hoop.x - dir * RIM_R, y: hoop.y }
-    const k = phase(t, 0.42, RIM_AT)
-    return { ...point(play.spot ?? hoop, target, k), lift: lerp(RELEASE, RIM + 0.02, k) + Math.sin(Math.PI * k) * 0.15 }
+    const k = phase(t, RELEASE, RIM_AT)
+    return { ...point(hand, target, k), lift: lerp(hand.lift, RIM + 0.02, k) + Math.sin(Math.PI * k) * 0.15 }
   }
   return play.made ? dropThrough(t, RIM_AT, hoop, dir) : rimOut(t, RIM_AT, hoop, dir)
 }
 
-function dunkFrame(play, t, { hoop, dir, flip, spot }) {
+// The rim bends under a dunker hanging on it, then springs back
+const dunkDip = (t) => (t < 0.8 ? DIP * ease(phase(t, RIM_AT, RIM_AT + 0.04)) : DIP * Math.exp(-10 * (t - 0.8)) * Math.cos(2 * Math.PI * 5 * (t - 0.8)))
+
+// Up from the spot with the ball overhead, hang on a make, drop
+function dunker(play, t, { hoop, dir, flip, spot }) {
   const under = { x: hoop.x - dir * (RIM_R + 0.012), y: hoop.y }
   if (t < RIM_AT) {
-    const k = phase(t, 0.4, RIM_AT)
-    const actor = { ...point(spot, under, ease(k)), lift: SLAM * k + Math.sin(Math.PI * k) * 0.06, pose: 'dunk', flip }
-    return { actor, ball: null, hits: [], dip: 0 }
+    const k = phase(t, SHOOT, RIM_AT)
+    return { ...point(spot, under, ease(k)), lift: SLAM * k + Math.sin(Math.PI * k) * 0.06, pose: 'dunk', flip }
   }
-  if (!play.made) {
-    const actor = { ...under, lift: SLAM * (1 - phase(t, RIM_AT, 0.7)), pose: t < 0.75 ? 'dunk' : 'ready', flip }
-    return { actor, ball: rimOut(t, RIM_AT, hoop, dir), hits: [{ at: RIM_AT, net: 0.3, board: 1.5 }], dip: 0 }
-  }
-  // Hang on the bent rim, let go, and let it spring back
-  const dip = t < 0.8 ? DIP * ease(phase(t, RIM_AT, RIM_AT + 0.04)) : DIP * Math.exp(-10 * (t - 0.8)) * Math.cos(2 * Math.PI * 5 * (t - 0.8))
+  if (!play.made) return { ...under, lift: SLAM * (1 - phase(t, RIM_AT, 0.7)), pose: t < 0.75 ? 'dunk' : 'ready', flip }
+  const dip = dunkDip(t)
   const fall = phase(t, 0.8, 0.9)
   const lift = t < 0.8 ? HANG - dip : (HANG - dip) * (1 - fall * fall)
-  return {
-    actor: { ...under, lift, pose: 'celebrate', flip },
-    ball: dropThrough(t, RIM_AT, hoop, dir),
-    hits: [{ at: RIM_AT, net: 1.8, board: 3 }],
-    dip,
-  }
+  return { ...under, lift, pose: 'celebrate', flip }
 }
 
 const LIVE_BASKETBALL = new Set([...Object.keys(SHOT_TITLES), 'rebound', 'turnover'])
-const PASS = [0.18, 0.34] // an assist leaves the passer's hands, then reaches the shooter
+export const PASS = [0.18, 0.34] // an assist leaves the passer's hands, then reaches the shooter
+// A rebound replays the miss: it clanks off the rim, hits the floor once, and
+// the rebounder takes it at the top of the bounce and the top of his leap
+export const REBOUND = { clank: 0.12, floor: 0.36, grab: 0.58, land: 0.68 }
+const JUMP = 0.05
 
-// Off the rim toward the rebounder, who has it at t = 0.3
-function reboundBall(t, rim, spot) {
-  if (t >= 0.3) return null
-  const k = phase(t, 0, 0.3)
-  return { ...point(rim, spot, k), lift: lerp(RIM, 0.15, k) + Math.sin(Math.PI * k) * 0.08 }
+function reboundBall(t, hoop, dir, land, grab) {
+  if (t < REBOUND.clank) {
+    // the tail of the missed shot, dropping onto the front of the rim
+    const from = { x: hoop.x - dir * 0.12, y: hoop.y }
+    const front = { x: hoop.x - dir * RIM_R, y: hoop.y }
+    const k = phase(t, 0, REBOUND.clank)
+    return { ...point(from, front, k), lift: lerp(RIM + 0.12, RIM + 0.01, k * k) }
+  }
+  if (t < REBOUND.floor) return rimOut(t, REBOUND.clank, hoop, dir, land, REBOUND.floor)
+  if (t >= REBOUND.grab) return null
+  // up off the floor, slowing to the top where the hands meet it
+  const k = phase(t, REBOUND.floor, REBOUND.grab)
+  return { ...point(land, grab, k), lift: grab.lift * (1 - (1 - k) ** 2) }
+}
+
+const nearest = (cast, at) => cast.reduce((a, b) => (distance(b.home, at) < distance(a.home, at) ? b : a))
+const numbered = (jersey) => (jersey ? { jersey } : {})
+
+// When the holder at t took the ball
+function heldSince(holders, role, t) {
+  let since = 0
+  for (const [r, from] of holders) if (r === role && t >= from) since = from
+  return since
 }
 
 function basketballFrame(play, t) {
-  const dir = attackDir(play.side)
-  const flip = dir < 0
-  const hoop = hoopFor(play.side)
-  const side = dir > 0 ? 'right' : 'left'
+  const dur = playDuration(play)
   const spot = play.spot ?? { x: 0.5, y: 0.5 }
   const shot = play.kind in SHOT_TITLES
-  const { cast, hoop: rim, attackers } = basketballCast(play, playHoop(play, shot), spot)
-  const passer = play.assisted && shot && play.kind !== 'free-throw' ? (cast.some((c) => c.role === 'pg') ? 'pg' : 'w1') : null
-  const passerHome = passer && cast.find((c) => c.role === passer).home
-  let actor = { ...spot, pose: 'ready', flip }
-  let ball = null
+  const rimSide = playHoop(play, shot)
+  const { cast, hoop, attackers } = basketballCast(play, rimSide, spot)
+  const dir = attackDir(attackers)
+  const flip = dir < 0
+  const facing = (x) => hoop.x < x // toward the rim
+  const stand = (at, pose = 'ready', face = flip) => () => ({ ...at, pose, flip: face })
+  const moves = { actor: stand(spot) }
+  let holders = [['actor', 0]]
+  let ball = null // loose; otherwise it is carried
+  let hold = null // carried by someone other than the holder (a foul's fouled player)
+  const release = {} // when a dribbler lets go, so the ball is gathered first
+  let passer = null
   let pop = null
   let hits = []
   let dip = 0
-  let holders = [['actor', 0]]
-  const moves = { actor: () => actor }
 
   if (shot) {
-    const approach = play.kind === 'free-throw' ? spot : { x: spot.x - dir * 0.14, y: lerp(0.5, spot.y, 0.5) }
-    const toSpot = (tt) => point(approach, spot, ease(phase(tt, 0, 0.4)))
-    if (t < 0.4) {
-      const waiting = play.kind === 'free-throw' || (passer && t < PASS[1])
-      actor = { ...toSpot(t), pose: waiting ? 'ready' : 'dribble', flip }
-    } else if (play.kind === 'dunk') {
-      ;({ actor, ball, hits, dip } = dunkFrame(play, t, { hoop, dir, flip, spot }))
-    } else {
-      actor = { ...spot, pose: t > 0.8 && play.made ? 'celebrate' : 'shoot', flip }
-      ball = shotBall(play, t, hoop, dir)
+    const ft = play.kind === 'free-throw'
+    const dunk = play.kind === 'dunk'
+    passer = play.assisted && !ft ? (cast.some((c) => c.role === 'pg') ? 'pg' : 'w1') : null
+    const approach = ft ? spot : { x: spot.x - dir * 0.14, y: lerp(0.5, spot.y, 0.5) }
+    const toSpot = (tt) => point(approach, spot, ease(phase(tt, 0, SHOOT)))
+    const shooter = (tt) => {
+      if (tt < SHOOT) return { ...toSpot(tt), pose: ft ? 'ready' : passer && tt < PASS[1] ? 'run' : 'dribble', flip }
+      if (dunk) return dunker(play, tt, { hoop, dir, flip, spot })
+      return { ...spot, pose: tt > 0.8 && play.made ? 'celebrate' : 'shoot', flip }
+    }
+    // with a passer both numbers show, so the assist reads player to player
+    moves.actor = (tt) => ({ ...shooter(tt), ...(passer && numbered(play.player?.jersey)) })
+    release.actor = SHOOT
+    if (dunk && t >= RIM_AT) {
+      ball = play.made ? dropThrough(t, RIM_AT, hoop, dir) : rimOut(t, RIM_AT, hoop, dir)
+      hits = [play.made ? { at: RIM_AT, net: 1.8, board: 3 } : { at: RIM_AT, net: 0.3, board: 1.5 }]
+      dip = play.made ? dunkDip(t) : 0
+    } else if (!dunk && t >= RELEASE) {
+      ball = shotBall(play, t, hoop, dir, handsSpot(shooter(RELEASE)))
       if (!play.blocked) hits = [play.made ? { at: RIM_AT + 0.01, net: 1, board: 1 } : { at: RIM_AT, net: 0.25, board: 0.8 }]
     }
     if (passer) {
-      moves[passer] = (tt) => ({ ...passerHome, pose: tt < PASS[0] ? 'dribble' : 'ready', flip })
+      const at = cast.find((c) => c.role === passer).home
+      moves[passer] = (tt) => ({ ...at, pose: tt >= PASS[0] - 0.03 && tt < PASS[1] ? 'pass' : 'ready', flip, ...numbered(play.assister?.jersey) })
       holders = [[passer, 0], ['actor', PASS[1], PASS[0]]]
-      if (t >= PASS[0] && t < PASS[1]) {
-        const k = phase(t, PASS[0], PASS[1])
-        ball = { ...point(passerHome, toSpot(PASS[1]), k), lift: 0.12 + Math.sin(Math.PI * k) * 0.04 }
-      }
+      if (t >= PASS[0] && t < PASS[1]) ball = chestPass(handsSpot(moves[passer](PASS[0])), handsSpot(shooter(PASS[1])), phase(t, PASS[0], PASS[1]))
     }
     if (!play.made && t > 0.75) pop = popup(play.blocked ? 'BLOCKED!' : 'MISS', hoop, 'muted')
   } else if (play.kind === 'rebound') {
-    actor = { ...spot, pose: t < 0.3 ? 'ready' : t < 0.7 ? 'dunk' : 'ready', flip }
-    ball = reboundBall(t, rim, spot)
-    holders = [['actor', 0.3]]
-    if (t > 0.3) pop = popup('REBOUND', spot)
+    const from = { x: clamp01(spot.x - dir * 0.1), y: spot.y }
+    // a defensive board goes back up the floor
+    const out = { x: spot.x - dir * 0.12, y: lerp(spot.y, 0.5, 0.4) }
+    moves.actor = (tt) => {
+      if (tt < 0.16) return { ...from, pose: 'ready', flip: facing(from.x) }
+      if (tt < 0.48) return { ...point(from, spot, ease(phase(tt, 0.16, 0.48))), pose: 'run', flip: facing(from.x) }
+      if (tt < REBOUND.land) return { ...spot, lift: Math.sin(Math.PI * phase(tt, 0.48, REBOUND.land)) * JUMP, pose: 'rebound', flip: facing(spot.x) }
+      if (play.offensive || tt < 0.75) return { ...spot, pose: 'ready', flip: facing(spot.x) }
+      return { ...point(spot, out, ease(phase(tt, 0.75, 1))), pose: 'dribble', flip: dir > 0 }
+    }
+    const grab = handsSpot(moves.actor(REBOUND.grab))
+    ball = reboundBall(t, hoop, dir, point(hoop, grab, 0.6), grab)
+    // he grows into the ball carrier as it comes off the floor to him
+    holders = [['actor', REBOUND.grab, REBOUND.floor]]
+    hits = [{ at: REBOUND.clank, net: 0.25, board: 0.8 }]
+    if (t >= REBOUND.grab) pop = popup('REBOUND', spot)
   } else if (play.kind === 'turnover') {
-    actor = { ...spot, pose: 'dribble', flip }
+    // knocked loose mid-drive; the nearest defender scoops it and goes
+    const drive = point(spot, hoop, 0.12)
+    const stealer = nearest(cast.filter((c) => c.side !== play.side), spot)
+    const pick = point(drive, stealer.home, 0.5)
+    const away = { x: pick.x - dir * 0.12, y: pick.y }
+    moves.actor = (tt) => (tt < 0.4 ? { ...point(spot, drive, ease(phase(tt, 0, 0.4))), pose: 'dribble', flip: facing(spot.x) } : { ...drive, pose: 'ready', flip: facing(spot.x) })
+    moves[stealer.role] = (tt) => {
+      if (tt < 0.4) return { ...stealer.home, pose: 'ready', flip: stealer.flip }
+      if (tt < 0.55) return { ...point(stealer.home, pick, ease(phase(tt, 0.4, 0.55))), pose: 'run', flip: pick.x < stealer.home.x }
+      return { ...point(pick, away, ease(phase(tt, 0.55, 1))), pose: 'dribble', flip: dir > 0 }
+    }
+    holders = [['actor', 0], [stealer.role, 0.55, 0.4]]
+    release.actor = 0.4
+    if (t >= 0.4 && t < 0.55) {
+      const a = handsSpot({ ...drive, pose: 'dribble', flip: facing(spot.x) })
+      const b = handsSpot({ ...pick, pose: 'dribble', flip: dir > 0 })
+      const k = phase(t, 0.4, 0.55)
+      // one bounce off the floor on the way
+      ball = { ...point(a, b, k), lift: lerp(a.lift, b.lift, k) * (1 - Math.sin(Math.PI * k)) }
+    }
     if (t > 0.4) pop = popup('TURNOVER', spot, 'alert')
   } else if (play.kind === 'foul') {
+    const fouled = nearest(cast.filter((c) => c.side !== play.side), spot)
+    moves[fouled.role] = stand(fouled.home, 'ready', fouled.flip)
+    hold = fouled.role
     if (t > 0.3) pop = popup('FOUL', spot, 'flag')
   }
 
-  const focus = ball ?? actor
+  const carrier = ball ? null : (hold ?? holderAt(holders, t))
+  const focus = ball ?? moves[carrier]?.(t) ?? spot
   const live = LIVE_BASKETBALL.has(play.kind) && play.kind !== 'free-throw'
-  // defenders sag toward the ball; the offense barely moves
+  // defenders sag toward the ball, the offense barely; covering ground is a run
+  const pull = (c, tt) => (live ? (c.side === attackers ? 0.08 : 0.3) * ease(phase(tt, 0, 0.8)) : 0)
   const drift = (c) => {
-    const k = live ? (c.side === attackers ? 0.08 : 0.3) * ease(phase(t, 0, 0.8)) : 0
-    return { ...point(c.home, focus, k), pose: 'ready', flip: c.flip }
+    const moving = (pull(c, t) - pull(c, t - 0.02)) * distance(c.home, focus) > 0.0005
+    return { ...point(c.home, focus, pull(c, t)), pose: moving ? 'run' : 'ready', flip: moving ? focus.x < c.home.x : c.flip }
   }
   const players = assemble({ sport: 'basketball', cast, moves, holders, t, drift })
+  if (!ball) {
+    const since = hold ? 0 : heldSince(holders, carrier, t)
+    ball = carried(players.find((p) => p.role === carrier), (t - since) * dur, ((release[carrier] ?? Infinity) - since) * dur)
+  }
 
   return {
     actor: players.find((p) => p.role === 'actor'),
     players,
     ball,
+    carrier,
+    passer,
     popup: pop,
     banner: banner(play, t, SHOT_TITLES[play.kind] ?? 'BUCKET!'),
     markers: {},
-    hoop: hoopState(side, hits, t, dip),
+    hoop: hoopState(rimSide, hits, t, dip),
   }
 }
 
@@ -493,11 +593,12 @@ export function frameAt(sport, play, t, prev = null) {
 // ---- between plays ---------------------------------------------------------
 // Everyone runs from where the last frame left them to the next play's start
 
-const MOVE_POSE = { football: 'run', basketball: 'dribble' }
-
-const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y)
+const MOVE_POSE = { football: 'run', basketball: 'run' }
+// Sports whose ball is simulated: its carrier dribbles over and the ball goes too
+const CARRY_POSE = { basketball: 'dribble' }
 
 const isBig = (p) => (p.size ?? 1) >= 1
+const ballGap = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, (b.lift ?? 0) - (a.lift ?? 0))
 
 // Each next-play player's previous self, always a teammate. A team keeping the
 // ball keeps its carrier; one taking it over grows its nearest mini player
@@ -518,23 +619,39 @@ function pairUp(before, after) {
 
 export function handoffDuration(sport, from, play) {
   if (!MOVE_POSE[sport] || !from?.players || !play) return 0
-  const next = frameAt(sport, play, 0).players
-  const pairs = pairUp(from.players, next)
-  const gap = Math.max(0, ...next.map((p, i) => distance(pairs[i], p)))
+  const next = frameAt(sport, play, 0)
+  const pairs = pairUp(from.players, next.players)
+  const gaps = next.players.map((p, i) => distance(pairs[i], p))
+  // a ball left lying elsewhere has to be fetched even if nobody else moves
+  if (CARRY_POSE[sport] && from.ball && next.ball) gaps.push(ballGap(from.ball, next.ball))
+  const gap = Math.max(0, ...gaps)
   if (gap < 0.005) return 0
   return Math.round(Math.min(900, 250 + gap * 900))
+}
+
+// The ball from where the last play left it to where the next one starts.
+// A carrier picks it up early and dribbles, on a beat timed back from the
+// snap so it is in the palm as the play begins; a loose ball just flies there
+function handoffBall(from, play, next, players, k) {
+  const holder = players.find((p) => p.role === next.carrier)
+  const left = (1 - k) * handoffDuration('basketball', from, play)
+  const target = holder ? carried(holder, -left, 0) : next.ball
+  if (!from.ball) return target
+  const w = holder ? ease(phase(k, 0, 0.45)) : ease(k)
+  return { ...point(from.ball, target, w), lift: lerp(from.ball.lift, target.lift, w) + Math.sin(Math.PI * w) * 0.05 }
 }
 
 export function handoffFrame(sport, from, play, k) {
   const next = frameAt(sport, play, 0)
   if (!next?.players || !MOVE_POSE[sport] || !from?.players) return next
-  const m = ease(clamp01(k))
+  k = clamp01(k)
+  const m = ease(k)
   const pairs = pairUp(from.players, next.players)
+  const carry = CARRY_POSE[sport]
   const players = next.players.map((p, i) => {
     const a = pairs[i]
     const moving = distance(a, p) > 0.002 && k < 1
-    // basketball has no plain run, so only the next ball carrier dribbles over
-    const pose = !moving ? p.pose : sport === 'basketball' && p !== next.actor ? 'ready' : MOVE_POSE[sport]
+    const pose = !moving ? p.pose : carry && p.role === next.carrier ? carry : MOVE_POSE[sport]
     return {
       ...p,
       ...point(a, p, m),
@@ -544,7 +661,9 @@ export function handoffFrame(sport, from, play, k) {
       flip: moving ? p.x < a.x : p.flip,
     }
   })
-  return { ...next, players, actor: players[next.players.indexOf(next.actor)], trail: null }
+  const frame = { ...next, players, actor: players[next.players.indexOf(next.actor)], trail: null }
+  if (carry) frame.ball = handoffBall(from, play, next, players, k)
+  return frame
 }
 
 // Replay time per play: scoring plays linger so the celebration lands

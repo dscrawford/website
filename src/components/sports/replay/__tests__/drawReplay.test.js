@@ -177,6 +177,33 @@ describe('drawReplay', () => {
     })
   })
 
+  describe('an assisted basket', () => {
+    const layup = { id: '1', side: 'away', kind: 'layup', spot: { x: 0.15, y: 0.5 }, made: true, assisted: true, scoring: { points: 2 }, player: { name: 'Jalen Brunson', jersey: '11' }, assister: { name: 'Josh Hart', jersey: '3' } }
+    const sprite = img(352, 96)
+    const number = (ctx, n) => ctx.calls.find((c) => c.fn === 'fillText' && c.args[0] === n)
+
+    it("shows the passer's number on the passer and the scorer's on the shooter, in their kit's trim", () => {
+      const ctx = draw('basketball', layup, 0.2, { sprite })
+      const f = frameAt('basketball', layup, 0.2)
+      const passer = f.players.find((p) => p.role === f.passer)
+      const W = SPORTS.basketball.surface.width
+      expect(Math.abs(number(ctx, '3').args[1] - passer.x * W)).toBeLessThan(15)
+      expect(Math.abs(number(ctx, '11').args[1] - f.actor.x * W)).toBeLessThan(15)
+      expect(number(ctx, '3').fillStyle).toBe(number(ctx, '11').fillStyle)
+    })
+
+    it('draws the ball over everyone, off the sprite frame', () => {
+      const ctx = draw('basketball', layup, 0.26, { sprite })
+      const f = frameAt('basketball', layup, 0.26)
+      const lastSprite = ctx.calls.findLastIndex((c) => c.fn === 'drawImage' && c.args[0] === sprite)
+      const ball = ctx.calls.findIndex((c, i) => i > lastSprite && c.fn === 'ellipse' && c.fillStyle === '#f07c1e')
+      expect(ball).toBeGreaterThan(lastSprite)
+      const { width: W, height: H } = SPORTS.basketball.surface
+      expect(ctx.calls[ball].args[0]).toBeCloseTo(f.ball.x * W)
+      expect(ctx.calls[ball].args[1]).toBeCloseTo((f.ball.y - f.ball.lift) * H)
+    })
+  })
+
   describe('scoring ends', () => {
     const W = SPORTS.football.surface.width
     const { endZones } = SPORTS.football
