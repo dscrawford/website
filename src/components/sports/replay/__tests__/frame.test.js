@@ -95,6 +95,21 @@ describe('frameAt: football', () => {
     expect(frameAt('football', { ...td, via: 'pass' }, 0.1).actor.pose).toBe('throw')
   })
 
+  it('celebrates an interception like a score: the defender, his banner, the score as it stands', () => {
+    const pick = fb({ kind: 'interception', start: 20, end: 45, player: { name: 'Kyle Hamilton' }, homeScore: 10, awayScore: 3 })
+    expect(frameAt('football', pick, SCORE_AT - 0.01).banner).toBeNull()
+    const end = frameAt('football', pick, 1)
+    expect(end.actor).toMatchObject({ side: 'away', pose: 'celebrate', flip: true })
+    expect(end.actor.role).toMatch(/^cb/)
+    expect(end.banner).toEqual({ title: 'INTERCEPTION!', side: 'away', player: { name: 'Kyle Hamilton' }, points: null, score: { home: 10, away: 3 } })
+  })
+
+  it('calls a scoring interception a pick six, the points going to the defense', () => {
+    const six = fb({ kind: 'interception', start: 20, end: 0, scorer: 'away', scoring: { points: 6 }, homeScore: 10, awayScore: 9 })
+    expect(frameAt('football', six, 1).banner).toMatchObject({ title: 'PICK SIX!', side: 'away', points: 6, score: { home: 10, away: 9 } })
+    expect(frameAt('football', six, 1).actor.pose).toBe('celebrate')
+  })
+
   it('splits field goals through the uprights, or wide when missed', () => {
     const fg = fb({ kind: 'field-goal', start: 75, end: 110, made: true, scoring: { points: 3 } })
     expect(frameAt('football', fg, 0.3).actor.pose).toBe('kick')
@@ -289,6 +304,7 @@ describe('frameAt edges', () => {
     expect(playDuration(null)).toBe(0)
     expect(playDuration({ scoring: { points: 6 } })).toBeGreaterThan(playDuration({ kind: 'run' }))
     expect(playDuration({ kind: 'end-period' })).toBeLessThan(playDuration({ kind: 'run' }))
+    expect(playDuration({ kind: 'interception', scoring: null })).toBe(playDuration({ scoring: { points: 6 } }))
   })
 
   it('puts the new score on the banner once the score lands', () => {
@@ -305,6 +321,12 @@ describe('scoreHold', () => {
     expect(scoreHold('football', null, 1)).toBe(0)
     expect(scoreHold('football', { kind: 'run' }, 1)).toBe(0)
     expect(scoreHold('hockey', scoring, 1)).toBe(0)
+  })
+
+  it('holds on an interception as long as on a touchdown', () => {
+    const pick = { kind: 'interception', scoring: null }
+    expect(scoreHold('football', pick, 1)).toBe(scoreHold('football', scoring, 1))
+    expect(scoreHold('football', pick, 4)).toBe(1800)
   })
 
   it('holds longer for low-scoring sports', () => {

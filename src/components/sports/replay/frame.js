@@ -1,5 +1,5 @@
 import { SPORTS, yardToX, attackDir, hoopFor } from './surfaces.js'
-import { footballCast, basketballCast, playHoop, assemble, holderAt, YARD } from './team.js'
+import { footballCast, basketballCast, playHoop, assemble, holderAt, other, YARD } from './team.js'
 
 // One moment (t in 0..1) of a play as plain data for the canvas. Positions
 // are surface fractions; `lift` raises the ball, in surface heights.
@@ -23,13 +23,18 @@ function flight(t, t0, t1, from, to, height) {
 
 export const SCORE_AT = 0.6
 
-function banner(play, t, title) {
-  if (!play.scoring || t < SCORE_AT) return null
+// Plays the replay stops to celebrate: every score, and a pick, which is the
+// defense's big moment even when nothing goes on the board
+export const celebrates = (play) => Boolean(play?.scoring) || play?.kind === 'interception'
+
+function banner(play, t, title, side = play.scorer ?? play.side) {
+  if (!celebrates(play) || t < SCORE_AT) return null
   return {
     title,
-    side: play.scorer ?? play.side,
+    side,
     player: play.player ?? null,
-    points: play.scoring.points,
+    // a pick that doesn't score leaves the score as it stands
+    points: play.scoring?.points ?? null,
     score: { home: play.homeScore ?? 0, away: play.awayScore ?? 0 },
   }
 }
@@ -53,6 +58,9 @@ const FOOTBALL_TITLES = {
   'two-point': '2-PT CONVERSION',
   safety: 'SAFETY!',
 }
+
+// The defense's banner, whether or not the return reached the end zone
+const pickBanner = (play, t) => banner(play, t, play.scoring ? 'PICK SIX!' : 'INTERCEPTION!', other(play.side))
 
 function footballMarkers(play) {
   if (play.start == null) return {}
@@ -153,7 +161,7 @@ function footballFrame(play, t) {
       passTo(e)
       moves[receiver] = runTo(home(receiver), short, 0.05, 0.55)
       const toBall = runTo(home(picker), e, 0.05, 0.55)
-      moves[picker] = (tt) => (tt > 0.55 ? { ...e, pose: 'run', flip: !flip } : toBall(tt))
+      moves[picker] = (tt) => (tt > 0.55 ? { ...e, pose: tt > SCORE_AT ? 'celebrate' : 'run', flip: !flip } : toBall(tt))
       holders = [['qb', 0], [picker, 0.55, THROW]]
       if (t > 0.6) pop = popup(FOOTBALL_POPUPS.interception, e, 'alert')
       break
@@ -229,7 +237,7 @@ function footballFrame(play, t) {
     players,
     ball,
     popup: pop,
-    banner: banner(play, t, FOOTBALL_TITLES[play.kind] ?? 'SCORE!'),
+    banner: play.kind === 'interception' ? pickBanner(play, t) : banner(play, t, FOOTBALL_TITLES[play.kind] ?? 'SCORE!'),
     markers: footballMarkers(play),
     trail: footballTrail(play, s, actor, ball, dir),
   }
@@ -547,15 +555,15 @@ export function handoffFrame(sport, from, play, k) {
   return { ...next, players, actor: players[next.players.indexOf(next.actor)], trail: null }
 }
 
-// Replay time per play: scoring plays linger so the celebration lands
+// Replay time per play: scores and picks linger so the celebration lands
 export function playDuration(play) {
   if (!play) return 0
-  if (play.scoring) return 3200
+  if (celebrates(play)) return 3200
   if (play.kind === 'timeout' || play.kind === 'end-period') return 700
   return 1700
 }
 
-// Pause on the final frame after a score. Rarer scores get longer, and speed
+// Pause on the final frame after a score or pick. Rarer scores get longer, and speed
 // only shortens it to a floor that is still readable.
 const SCORE_HOLDS = {
   football: { base: 2500, min: 1800 },
@@ -565,6 +573,6 @@ const SCORE_HOLDS = {
 
 export function scoreHold(sport, play, speed) {
   const hold = SCORE_HOLDS[sport]
-  if (!play?.scoring || !hold) return 0
+  if (!celebrates(play) || !hold) return 0
   return Math.max(hold.min, hold.base / speed)
 }
