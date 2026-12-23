@@ -95,6 +95,71 @@ describe('frameAt: football', () => {
     expect(frameAt('football', { ...td, via: 'pass' }, 0.1).actor.pose).toBe('throw')
   })
 
+  it('celebrates an interception like a score: the defender, his banner, the score as it stands', () => {
+    const pick = fb({ kind: 'interception', start: 20, end: 45, player: { name: 'Kyle Hamilton' }, homeScore: 10, awayScore: 3 })
+    expect(frameAt('football', pick, SCORE_AT - 0.01).banner).toBeNull()
+    const end = frameAt('football', pick, 1)
+    expect(end.actor).toMatchObject({ side: 'away', pose: 'celebrate', flip: true })
+    expect(end.actor.role).toMatch(/^cb/)
+    expect(end.banner).toEqual({ title: 'INTERCEPTION!', side: 'away', player: { name: 'Kyle Hamilton' }, points: null, score: { home: 10, away: 3 } })
+  })
+
+  it('calls a scoring interception a pick six, the points going to the defense', () => {
+    const six = fb({ kind: 'interception', start: 20, end: -5, scorer: 'away', scoring: { points: 6 }, homeScore: 10, awayScore: 9 })
+    expect(frameAt('football', six, 1).banner).toMatchObject({ title: 'PICK SIX!', side: 'away', points: 6, score: { home: 10, away: 9 } })
+    expect(frameAt('football', six, 1).actor.pose).toBe('celebrate')
+  })
+
+  it('picks the pass off downfield, then runs it back the other way', () => {
+    // home throws from its 20; the pick is ten yards past the line, run back to the 25
+    const pick = fb({ kind: 'interception', start: 20, end: 25 })
+    expect(frameAt('football', pick, 0.5).ball.x).toBeGreaterThan(yardToX(20))
+    const caught = frameAt('football', pick, 0.55)
+    expect(caught.actor).toMatchObject({ side: 'away', pose: 'run' })
+    expect(caught.actor.x).toBeCloseTo(yardToX(30))
+    expect(caught.popup).toBeNull()
+    const back = frameAt('football', pick, 0.58)
+    expect(back.actor.x).toBeLessThan(yardToX(30))
+    expect(back.actor.x).toBeGreaterThan(yardToX(25))
+    expect(back.actor).toMatchObject({ pose: 'run', flip: true })
+    expect(frameAt('football', pick, 0.7).popup).toMatchObject({ text: 'INTERCEPTED!', x: yardToX(30) })
+    expect(frameAt('football', pick, 1).actor).toMatchObject({ x: yardToX(25), pose: 'celebrate', flip: true })
+    expect(frameAt('football', pick, 1).trail).toBeNull()
+  })
+
+  it('runs a pick six all the way back, in the end zone by SCORE_AT + 0.2', () => {
+    const six = fb({ kind: 'interception', start: 20, end: -5, scorer: 'away', scoring: { points: 6 } })
+    expect(frameAt('football', six, 0.55).actor.x).toBeCloseTo(yardToX(30))
+    const mid = frameAt('football', six, SCORE_AT + 0.05)
+    expect(mid.actor.pose).toBe('run')
+    expect(mid.actor.x).toBeLessThan(yardToX(30))
+    expect(mid.actor.x).toBeGreaterThan(yardToX(-5))
+    // the banner lands on time even while the return is still on
+    expect(mid.banner.title).toBe('PICK SIX!')
+    const scored = frameAt('football', six, SCORE_AT + 0.2).actor
+    expect(scored.x).toBeCloseTo(yardToX(-5))
+    expect(scored.pose).toBe('celebrate')
+    // the away offense throws the other way: picked off at its 30 and run into the right end zone
+    const away = fb({ kind: 'interception', side: 'away', start: 40, end: 105, scorer: 'home', scoring: { points: 6 } })
+    expect(frameAt('football', away, 0.55).actor.x).toBeCloseTo(yardToX(30))
+    expect(frameAt('football', away, 0.6).actor).toMatchObject({ side: 'home', flip: false })
+    expect(frameAt('football', away, 0.6).actor.x).toBeGreaterThan(yardToX(30))
+  })
+
+  it('catches at the end spot when the pick was past the ten, and keeps the catch on the field', () => {
+    // run back to the 45, beyond ten yards past the line: no invented return
+    const long = fb({ kind: 'interception', start: 20, end: 45 })
+    expect(frameAt('football', long, 0.55).actor.x).toBeCloseTo(yardToX(45))
+    expect(frameAt('football', long, SCORE_AT + 0.01).actor).toMatchObject({ x: yardToX(45), pose: 'celebrate' })
+    // a short return is over quickly and celebrated from SCORE_AT
+    const short = fb({ kind: 'interception', start: 20, end: 29 })
+    expect(frameAt('football', short, SCORE_AT + 0.01).actor).toMatchObject({ x: yardToX(29), pose: 'celebrate' })
+    // thrown from the opponent's 5, the catch stays out of the end zone
+    const deep = frameAt('football', fb({ kind: 'interception', start: 95, end: -5, scoring: { points: 6 } }), 0.55)
+    expect(deep.actor.x).toBeLessThan(yardToX(100))
+    expect(deep.actor.x).toBeGreaterThan(yardToX(95))
+  })
+
   it('splits field goals through the uprights, or wide when missed', () => {
     const fg = fb({ kind: 'field-goal', start: 75, end: 110, made: true, scoring: { points: 3 } })
     expect(frameAt('football', fg, 0.3).actor.pose).toBe('kick')
@@ -289,6 +354,7 @@ describe('frameAt edges', () => {
     expect(playDuration(null)).toBe(0)
     expect(playDuration({ scoring: { points: 6 } })).toBeGreaterThan(playDuration({ kind: 'run' }))
     expect(playDuration({ kind: 'end-period' })).toBeLessThan(playDuration({ kind: 'run' }))
+    expect(playDuration({ kind: 'interception', scoring: null })).toBe(playDuration({ scoring: { points: 6 } }))
   })
 
   it('puts the new score on the banner once the score lands', () => {
@@ -305,6 +371,12 @@ describe('scoreHold', () => {
     expect(scoreHold('football', null, 1)).toBe(0)
     expect(scoreHold('football', { kind: 'run' }, 1)).toBe(0)
     expect(scoreHold('hockey', scoring, 1)).toBe(0)
+  })
+
+  it('holds on an interception as long as on a touchdown', () => {
+    const pick = { kind: 'interception', scoring: null }
+    expect(scoreHold('football', pick, 1)).toBe(scoreHold('football', scoring, 1))
+    expect(scoreHold('football', pick, 4)).toBe(1800)
   })
 
   it('holds longer for low-scoring sports', () => {

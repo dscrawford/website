@@ -1,7 +1,7 @@
 // Play-by-play from the same untrusted ESPN summary as the box score,
 // normalized to groups (a period, half inning or drive) of plays
 import { str } from './sanitize.js'
-import { replayFields, teamSides, teamColors, roster, footballScorer } from './replay-fields.js'
+import { replayFields, teamSides, teamColors, roster, footballScorer, footballInterceptor } from './replay-fields.js'
 
 const MAX_PLAYS = 800
 const MAX_GROUPS = 80
@@ -26,14 +26,17 @@ function score(value) {
   return Number.isFinite(value) ? value : null
 }
 
-// The animated replay's fields; `player` is the face for scoring plays
+// The animated replay's fields; `player` is the face for scoring plays and picks
 function replayOf(play, text, ctx) {
   if (!ctx) return null
   const { athleteId, ...fields } = replayFields(ctx.sport, play, ctx.sides) ?? {}
   if (!fields.kind) return null
   let player = athleteId ? (ctx.players.get(athleteId) ?? null) : null
-  // a safety's text names the tackled ball carrier, not a scorer
-  if (!player && ctx.sport === 'football' && play.scoringPlay === true && fields.kind !== 'safety') {
+  // a pick is celebrated like a score, scoring or not, and it's the defender's
+  if (ctx.sport === 'football' && fields.kind === 'interception') {
+    player = footballInterceptor(text, ctx.players, play.participants)
+  } else if (!player && ctx.sport === 'football' && play.scoringPlay === true && fields.kind !== 'safety') {
+    // a safety's text names the tackled ball carrier, not a scorer
     player = footballScorer(text, fields.via, ctx.players)
   }
   return { ...fields, player }

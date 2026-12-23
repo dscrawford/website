@@ -240,15 +240,17 @@ function drawBanner(ctx, { banner, teams, colors, face, w, h, at }) {
 
   pixelText(ctx, banner.title, w / 2, y + bh * 0.4, { size: Math.round(bh * 0.26), color: '#ffd400' })
   const { name, jersey } = banner.player ?? {}
-  const sub = [jersey && name ? `#${jersey} ${name}` : name, `+${banner.points}`].filter(Boolean).join('  ')
+  const sub = [jersey && name ? `#${jersey} ${name}` : name, banner.points != null && `+${banner.points}`].filter(Boolean).join('  ')
   pixelText(ctx, sub, w / 2, y + bh * 0.76, { size: Math.round(bh * 0.14), color: '#ffffff' })
 
-  // The new score opposite the face, away over home like the HUD
+  // The new score opposite the face, away over home like the HUD; a pick that
+  // doesn't score picks out neither line
   if (!banner.score) return
   const size = Math.round(bh * 0.2)
   ;['away', 'home'].forEach((side, i) => {
     const text = `${teams[side]} ${banner.score[side]}`
-    pixelText(ctx, text, w * 0.88, y + bh * (0.32 + i * 0.36), { size, color: side === banner.side ? '#ffd400' : '#ffffff' })
+    const scored = side === banner.side && banner.points != null
+    pixelText(ctx, text, w * 0.88, y + bh * (0.32 + i * 0.36), { size, color: scored ? '#ffd400' : '#ffffff' })
   })
 }
 
@@ -456,12 +458,14 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
   const team = colors[side] ? side : 'home'
   drawTrail(ctx, frame.trail, colors[team], w, h)
   // once a score lands the scorer wears their number, and their face (not on
-  // a safety, where the scoring side isn't the one on the ball)
+  // a safety, where the scoring side isn't the one on the ball); on a pick
+  // the one on the ball is the defender
   const banner = frame.banner
+  const holder = colors[frame.actor?.side] ? frame.actor.side : team
   const jersey = banner?.player?.jersey
-  const number = jersey && { text: jersey, color: numberInk(kits?.[team]) }
+  const number = jersey && { text: jersey, color: numberInk(kits?.[holder]) }
   const face = banner && (images.headshot ?? images.logos?.[banner.side])
-  const head = banner?.side === side && { face, abbreviation: teams[banner.side] }
+  const head = banner?.side === holder && { face, abbreviation: teams[banner.side] }
   // small players back to front, then the ones with the ball on top
   const players = frame.players ?? [{ ...frame.actor, side: team }]
   const order = [...players].sort((a, b) => a.size - b.size || a.y - b.y)

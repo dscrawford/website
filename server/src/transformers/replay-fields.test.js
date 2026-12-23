@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { teamSides, teamColors, roster, footballScorer, footballReplay, basketballReplay, baseballReplay, replayFields } from './replay-fields.js'
+import { teamSides, teamColors, roster, footballScorer, footballInterceptor, footballReplay, basketballReplay, baseballReplay, replayFields } from './replay-fields.js'
 
 // Shapes follow real ESPN summary payloads (NFL, NBA, college, MLB)
 const HEADER = {
@@ -20,6 +20,7 @@ const athleteEntry = (id, displayName, href = `https://a.espncdn.com/i/headshots
 const BOX = {
   players: [
     { statistics: [{ athletes: [athleteEntry('3046779', 'Jared Goff'), athleteEntry('4241389', 'Amon-Ra St. Brown'), athleteEntry('1', 'Jake Bates')] }] },
+    { statistics: [{ athletes: [athleteEntry('4040', 'Kyle Hamilton')] }] },
     { statistics: [{ athletes: [athleteEntry('9', 'Evil Hacker', 'https://evil.example/x.png'), athleteEntry('3046779', 'Duplicate')] }] },
   ],
 }
@@ -91,6 +92,25 @@ describe('footballScorer', () => {
   })
 })
 
+describe('footballInterceptor', () => {
+  const players = roster(BOX)
+  const PICK = 'J.Goff pass short right intended for A.St. Brown INTERCEPTED by K.Hamilton at BLT 30. K.Hamilton to BLT 45 for 15 yards'
+
+  it('credits the defender named after INTERCEPTED by, not the passer or receiver', () => {
+    expect(footballInterceptor(PICK, players).name).toBe('Kyle Hamilton')
+    expect(footballInterceptor('Goff pass deep left intercepted by Kyle Hamilton at the 30', players).name).toBe('Kyle Hamilton')
+  })
+
+  it('falls back to an interceptor in the participants, only if they are on the roster', () => {
+    const typed = [{ athlete: { id: '3046779' }, type: 'passer' }, { athlete: { id: '4040' }, type: 'interceptor' }]
+    expect(footballInterceptor('J.Goff pass INTERCEPTED', players, typed).name).toBe('Kyle Hamilton')
+    expect(footballInterceptor('INTERCEPTED by Nobody Known', players, [{ athlete: { id: '555' }, type: 'interceptor' }])).toBeNull()
+    expect(footballInterceptor('J.Goff pass INTERCEPTED', players, [{ athlete: { id: '<x>' }, type: 'interceptor' }, null])).toBeNull()
+    expect(footballInterceptor('J.Goff pass INTERCEPTED', players, 'nope')).toBeNull()
+    expect(footballInterceptor(null, players)).toBeNull()
+  })
+})
+
 describe('footballReplay', () => {
   const spot = (team, ytg, extra = {}) => ({ team: { id: team }, yardsToEndzone: ytg, ...extra })
 
@@ -109,6 +129,16 @@ describe('footballReplay', () => {
     expect(footballReplay({ type: { id: '59' }, start: spot('1', 20) }, SIDES)).toMatchObject({ kind: 'field-goal', made: true, end: 110 })
     expect(footballReplay({ type: { id: '60' }, start: spot('8', 30) }, SIDES)).toMatchObject({ made: false, end: -10 })
     expect(footballReplay({ type: { id: '70' } }, SIDES).kind).toBe('coin-toss')
+  })
+
+  it("takes type 36 as a pick six, returned into the defense's end zone", () => {
+    // ATL (home) picked off at its own 30; DET (away) runs it back past yard 0
+    const homePick = footballReplay({ type: { id: '36', text: 'Interception Return Touchdown' }, start: spot('1', 70), end: spot('8', 0) }, SIDES)
+    expect(homePick).toMatchObject({ kind: 'interception', side: 'home', start: 30, end: -5, via: null })
+    // DET (away) picked off at ATL's 40; ATL returns it past yard 100
+    expect(footballReplay({ type: { id: '36' }, start: spot('8', 40), end: { yardsToEndzone: 0 } }, SIDES)).toMatchObject({ kind: 'interception', side: 'away', end: 105 })
+    // a plain pick keeps the spot the return ended
+    expect(footballReplay({ type: { id: '26' }, start: spot('1', 70), end: spot('8', 55) }, SIDES)).toMatchObject({ kind: 'interception', end: 55 })
   })
 
   it('rejects out-of-range numbers and unknown types', () => {
