@@ -109,4 +109,21 @@ describe('PlayerPage', () => {
     render(<PlayerPage leagueKey="cricket" playerId="1" search="" />)
     expect(screen.getByText('Unknown league.')).toBeTruthy()
   })
+
+  it('shows the season summary above the games, ESPN rows first', async () => {
+    const summary = [
+      { label: 'Totals', source: 'espn', stats: ['36', '28'] },
+      { label: 'Mean', source: 'games', stats: ['36.0', ''] },
+      { label: 'Max', source: 'games', stats: ['36', '28'] },
+    ]
+    globalThis.fetch.mockResolvedValue(ok({ ...DATA, sections: [{ ...DATA.sections[0], summary }] }))
+    render(<PlayerPage leagueKey="nba" playerId="1966" search="" />)
+    const log = await screen.findByRole('region', { name: '2026-27 Regular Season' })
+    const rows = within(log).getAllByRole('row')
+    expect(rows.map((r) => within(r).queryByRole('rowheader')?.textContent ?? null)).toEqual([null, 'Totals', 'Mean', 'Max', null])
+    const mean = within(log).getByRole('rowheader', { name: 'Mean' }).closest('tr')
+    expect(mean.getAttribute('class')).toContain('player-summary-row--games')
+    expect(within(mean).getByText('—')).toBeTruthy()
+    expect(within(log).getByRole('rowheader', { name: 'Totals' }).getAttribute('title')).toBe('Season figure from ESPN')
+  })
 })

@@ -1,6 +1,7 @@
 // ESPN athlete search, bio and game log payloads: untrusted upstream, so
 // every field is picked, bounded and sanitized here
 import { str, safeLogo } from './sanitize.js'
+import { seasonSummary } from './season-summary.js'
 import { LEAGUES, PLAYER_ID_PATTERN, TEAM_ID_PATTERN, GAME_ID_PATTERN, PLAYER_SEARCH_LIMIT, PLAYER_CATEGORIES } from '../config.js'
 
 const LEAGUE_BY_SLUG = new Map(LEAGUES.map((l) => [`${l.sport}/${l.league}`, l.key]))
@@ -114,6 +115,8 @@ export function transformGamelog(raw) {
     .filter((c) => PLAYER_CATEGORIES.includes(c))
   const category = str(categoryFilter?.value, 16)
 
+  const labels = cells(raw?.labels)
+  const names = Array.isArray(raw?.names) ? raw.names.slice(0, MAX_COLUMNS).map((n) => str(n, 32)) : []
   const sections = []
   for (const type of Array.isArray(raw?.seasonTypes) ? raw.seasonTypes.slice(0, MAX_SECTIONS) : []) {
     const name = str(type?.displayName) || 'Season'
@@ -130,7 +133,7 @@ export function transformGamelog(raw) {
       }
     }
     games.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0))
-    if (games.length > 0) sections.push({ name, type: kind, games })
+    if (games.length > 0) sections.push({ name, type: kind, games, summary: seasonSummary(type, games, labels, names) })
   }
 
   return {
@@ -138,7 +141,7 @@ export function transformGamelog(raw) {
     seasons,
     category: categories.includes(category) ? category : null,
     categories,
-    labels: cells(raw?.labels),
+    labels,
     descriptions: cells(raw?.displayNames, 64),
     sections,
   }
