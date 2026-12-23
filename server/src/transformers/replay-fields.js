@@ -76,6 +76,20 @@ export function footballScorer(text, via, players) {
   return (via === 'pass' ? found[1] : null)?.player ?? found[0]?.player ?? null
 }
 
+// The defender on a pick: the text names the passer and receiver first, so only
+// the name right after "INTERCEPTED by" counts; typed participants back it up
+export function footballInterceptor(text, players, participants) {
+  const after = text?.match(/intercepted by (.+)/i)?.[1]
+  if (after) {
+    for (const player of players.values()) {
+      if ([shortForm(player.name), player.name].some((n) => n && after.startsWith(n))) return player
+    }
+  }
+  const listed = Array.isArray(participants) ? participants : []
+  const id = athlete(listed.find((p) => /intercept/i.test(str(p?.type, 32) ?? ''))?.athlete?.id)
+  return (id && players.get(id)) ?? null
+}
+
 // ---- football --------------------------------------------------------------
 
 const FOOTBALL_KINDS = {

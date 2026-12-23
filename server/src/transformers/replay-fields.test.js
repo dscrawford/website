@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { teamSides, teamColors, roster, footballScorer, footballReplay, basketballReplay, baseballReplay, replayFields } from './replay-fields.js'
+import { teamSides, teamColors, roster, footballScorer, footballInterceptor, footballReplay, basketballReplay, baseballReplay, replayFields } from './replay-fields.js'
 
 // Shapes follow real ESPN summary payloads (NFL, NBA, college, MLB)
 const HEADER = {
@@ -20,6 +20,7 @@ const athleteEntry = (id, displayName, href = `https://a.espncdn.com/i/headshots
 const BOX = {
   players: [
     { statistics: [{ athletes: [athleteEntry('3046779', 'Jared Goff'), athleteEntry('4241389', 'Amon-Ra St. Brown'), athleteEntry('1', 'Jake Bates')] }] },
+    { statistics: [{ athletes: [athleteEntry('4040', 'Kyle Hamilton')] }] },
     { statistics: [{ athletes: [athleteEntry('9', 'Evil Hacker', 'https://evil.example/x.png'), athleteEntry('3046779', 'Duplicate')] }] },
   ],
 }
@@ -88,6 +89,25 @@ describe('footballScorer', () => {
     expect(footballScorer('J.Bates 45 yard field goal is GOOD', null, players).name).toBe('Jake Bates')
     expect(footballScorer('Nobody we know', null, players)).toBeNull()
     expect(footballScorer(null, null, players)).toBeNull()
+  })
+})
+
+describe('footballInterceptor', () => {
+  const players = roster(BOX)
+  const PICK = 'J.Goff pass short right intended for A.St. Brown INTERCEPTED by K.Hamilton at BLT 30. K.Hamilton to BLT 45 for 15 yards'
+
+  it('credits the defender named after INTERCEPTED by, not the passer or receiver', () => {
+    expect(footballInterceptor(PICK, players).name).toBe('Kyle Hamilton')
+    expect(footballInterceptor('Goff pass deep left intercepted by Kyle Hamilton at the 30', players).name).toBe('Kyle Hamilton')
+  })
+
+  it('falls back to an interceptor in the participants, only if they are on the roster', () => {
+    const typed = [{ athlete: { id: '3046779' }, type: 'passer' }, { athlete: { id: '4040' }, type: 'interceptor' }]
+    expect(footballInterceptor('J.Goff pass INTERCEPTED', players, typed).name).toBe('Kyle Hamilton')
+    expect(footballInterceptor('INTERCEPTED by Nobody Known', players, [{ athlete: { id: '555' }, type: 'interceptor' }])).toBeNull()
+    expect(footballInterceptor('J.Goff pass INTERCEPTED', players, [{ athlete: { id: '<x>' }, type: 'interceptor' }, null])).toBeNull()
+    expect(footballInterceptor('J.Goff pass INTERCEPTED', players, 'nope')).toBeNull()
+    expect(footballInterceptor(null, players)).toBeNull()
   })
 })
 
