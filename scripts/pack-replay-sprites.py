@@ -10,6 +10,8 @@ import numpy as np
 SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
 FRAME_H = 96  # strip frame height, px (art is drawn at ~4x this)
+# poses per strip, left to right in the raw art
+FRAMES = {"football-player": 5, "basketball-player": 8, "baseball-player": 5}
 
 
 def key_magenta(img):
@@ -33,18 +35,18 @@ def frames(arr, want):
 
 
 meta = {}
-for name in ["football-player", "basketball-player", "baseball-player"]:
+for name, count in FRAMES.items():
     if not (SRC / f"{name}.png").exists():
         continue
     arr = key_magenta(Image.open(SRC / f"{name}.png"))
-    boxes = frames(arr, 5)
-    assert len(boxes) == 5, (name, len(boxes))
+    boxes = frames(arr, count)
+    assert len(boxes) == count, (name, len(boxes))
     top = min(b[0].start for b, _ in boxes)
     bottom = max(b[0].stop for b, _ in boxes)
     width = max(b[1].stop - b[1].start for b, _ in boxes)
     scale = FRAME_H / (bottom - top)
     fw = int(round(width * scale)) + 2
-    strip = Image.new("RGBA", (fw * 5, FRAME_H))
+    strip = Image.new("RGBA", (fw * count, FRAME_H))
     for i, (b, own) in enumerate(boxes):
         # shared top/bottom keeps feet on one baseline across poses
         px = arr.copy()
@@ -54,7 +56,7 @@ for name in ["football-player", "basketball-player", "baseball-player"]:
         crop = crop.resize((w, FRAME_H), Image.NEAREST)
         strip.alpha_composite(crop, (i * fw + (fw - w) // 2, 0))
     strip.save(OUT / f"{name}.png", optimize=True)
-    meta[name] = {"frameWidth": fw, "frameHeight": FRAME_H, "frames": 5}
+    meta[name] = {"frameWidth": fw, "frameHeight": FRAME_H, "frames": count}
 
 
 def erase_flat_hoops(img):

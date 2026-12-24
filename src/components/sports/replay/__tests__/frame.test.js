@@ -252,7 +252,7 @@ describe('frameAt: basketball', () => {
     const rise = frameAt('basketball', dunk, 0.5)
     expect(rise.actor).toMatchObject({ pose: 'dunk', flip: true })
     expect(rise.actor.lift).toBeGreaterThan(0)
-    expect(rise.ball).toBeNull() // still in the sprite's hand
+    expect(rise.carrier).toBe('actor') // still in the dunker's hands
     const hang = frameAt('basketball', dunk, 0.7)
     expect(hang.actor.pose).toBe('celebrate')
     expect(hang.actor.lift).toBeGreaterThan(0)
@@ -286,7 +286,7 @@ describe('frameAt: basketball', () => {
   })
 
   it('labels rebounds, turnovers and fouls', () => {
-    expect(frameAt('basketball', bb({ kind: 'rebound' }), 0.5)).toMatchObject({ actor: { pose: 'dunk' }, popup: { text: 'REBOUND' } })
+    expect(frameAt('basketball', bb({ kind: 'rebound' }), 0.6)).toMatchObject({ actor: { pose: 'rebound' }, popup: { text: 'REBOUND' } })
     expect(frameAt('basketball', bb({ kind: 'turnover' }), 1).popup.text).toBe('TURNOVER')
     expect(frameAt('basketball', bb({ kind: 'foul' }), 1).popup.tone).toBe('flag')
     expect(frameAt('basketball', bb({ kind: 'end-period' }), 1).popup).toBeNull()
@@ -430,8 +430,9 @@ describe('handoff between plays', () => {
     const mid = at(0.5)
     expect(mid.actor.size).toBeLessThan(1)
     expect(mid.actor).toMatchObject({ pose: 'dribble', flip: true })
-    // off the ball, basketball players move in their ready stance
-    expect(mid.players.filter((p) => p !== mid.actor && p.pose !== 'ready')).toEqual([])
+    // off the ball, basketball players run over
+    expect(mid.players.filter((p) => p !== mid.actor && p.pose !== 'run' && p.pose !== 'ready')).toEqual([])
+    expect(mid.players.filter((p) => p !== mid.actor && p.pose === 'run').length).toBeGreaterThan(5)
   })
 
   it('grows a mini player of the team taking over, and shrinks the old carrier back into his squad', () => {

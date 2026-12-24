@@ -29,9 +29,10 @@ function score(value) {
 // The animated replay's fields; `player` is the face for scoring plays and picks
 function replayOf(play, text, ctx) {
   if (!ctx) return null
-  const { athleteId, ...fields } = replayFields(ctx.sport, play, ctx.sides) ?? {}
+  const { athleteId, assistId, ...fields } = replayFields(ctx.sport, play, ctx.sides) ?? {}
   if (!fields.kind) return null
-  let player = athleteId ? (ctx.players.get(athleteId) ?? null) : null
+  const lookup = (id) => (id ? (ctx.players.get(id) ?? null) : null)
+  let player = lookup(athleteId)
   // a pick is celebrated like a score, scoring or not, and it's the defender's
   if (ctx.sport === 'football' && fields.kind === 'interception') {
     player = footballInterceptor(text, ctx.players, play.participants)
@@ -39,7 +40,8 @@ function replayOf(play, text, ctx) {
     // a safety's text names the tackled ball carrier, not a scorer
     player = footballScorer(text, fields.via, ctx.players)
   }
-  return { ...fields, player }
+  // only basketball names a passer
+  return { ...fields, player, ...(assistId !== undefined && { assister: lookup(assistId) }) }
 }
 
 function transformPlay(play, teams, { clock, team, ctx } = {}) {

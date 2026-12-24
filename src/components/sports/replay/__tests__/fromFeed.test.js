@@ -83,7 +83,7 @@ describe('fromFeed', () => {
         {
           title: '1st Quarter',
           plays: [
-            play('1', 'rim', { kind: 'layup', side: 'home', spot: { x: 25, y: 5.25 }, made: true, assisted: true }, { clock: '11:00' }),
+            play('1', 'rim', { kind: 'layup', side: 'home', spot: { x: 25, y: 5.25 }, made: true, assisted: true, assister: { name: 'Josh Hart', jersey: '3', headshot: null } }, { clock: '11:00' }),
             play('2', 'corner', { kind: 'three', side: 'away', spot: { x: 0, y: 5 }, made: false }),
             play('3', 'ft', { kind: 'free-throw', side: 'home', spot: { x: 25, y: 0 }, made: true }),
             play('4', 'board', { kind: 'rebound', side: 'home', spot: null }),
@@ -97,6 +97,10 @@ describe('fromFeed', () => {
     expect(rim.where).toBe('1st Quarter · 11:00')
     expect(rim.assisted).toBe(true)
     expect(corner.assisted).toBe(false)
+    expect(rim.assister).toEqual({ name: 'Josh Hart', jersey: '3', headshot: null })
+    expect(corner.assister).toBeNull()
+    expect(oboard.offensive).toBe(true)
+    expect(board.offensive).toBe(false)
     expect(rim.spot.x).toBeCloseTo(hoopFor('home').x)
     expect(rim.spot.y).toBeCloseTo(0.5)
     expect(corner.spot.x).toBeCloseTo(hoopFor('away').x)
@@ -107,6 +111,22 @@ describe('fromFeed', () => {
     expect(board.spot.x).toBeLessThan(0.5)
     expect(oboard.spot.x).toBeGreaterThan(0.5)
     expect(foul.spot.x).toBeGreaterThan(0.5)
+  })
+
+  it('tells a rebound it follows a miss, skipping substitutions in between', () => {
+    const shot = (id, kind, extra = {}) => play(id, kind, { kind, side: 'home', spot: null, made: false, ...extra })
+    const board = (id) => play(id, 'board', { kind: 'rebound', side: 'away', spot: null })
+    const sub = (id) => play(id, 'sub', { kind: 'substitution', side: 'away' })
+    const feed = {
+      groups: [
+        { title: 'Q1', plays: [board('0'), shot('1', 'jumper'), board('2'), shot('3', 'layup', { blocked: true }), sub('4'), board('5')] },
+        { title: 'Q2', plays: [shot('6', 'free-throw'), board('7'), shot('8', 'three', { made: true }), board('9'), shot('10', 'dunk'), play('11', 'foul', { kind: 'foul', side: 'away' }), board('12')] },
+      ],
+    }
+    const { plays } = fromFeed(feed, 'basketball', TEAMS)
+    // the feed can start mid-game; a make, or anything else in between, leaves no loose ball
+    expect(plays.filter((p) => p.kind === 'rebound').map((p) => p.afterMiss)).toEqual([null, 'rim', 'block', 'rim', null, null])
+    expect(plays.find((p) => p.kind === 'jumper').afterMiss).toBeUndefined()
   })
 
   it('aims baseball hits by direction and carries homers past the wall', () => {

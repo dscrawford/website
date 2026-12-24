@@ -163,7 +163,7 @@ describe('basketballReplay', () => {
 
   it('keeps valid court feet, the shooter and make/block flags', () => {
     const r = basketballReplay(shot('Jump Shot', { scoringPlay: true }), SIDES)
-    expect(r).toEqual({ kind: 'jumper', side: 'away', spot: { x: 25, y: 20 }, made: true, blocked: false, assisted: false, offensive: false, athleteId: '4251' })
+    expect(r).toEqual({ kind: 'jumper', side: 'away', spot: { x: 25, y: 20 }, made: true, blocked: false, assisted: false, offensive: false, athleteId: '4251', assistId: null })
     // ESPN parks free throws at a sentinel coordinate
     expect(basketballReplay(shot('Free Throw - 1 of 1', { coordinate: { x: -214748340, y: -214748365 } }), SIDES).spot).toBeNull()
     expect(basketballReplay(shot('Jump Shot', { text: 'Tugler blocks Smith jumper' }), SIDES).blocked).toBe(true)
@@ -175,6 +175,20 @@ describe('basketballReplay', () => {
     expect(made('Jalen Brunson makes driving layup')).toBe(false)
     // a miss has no assist, whatever the text says
     expect(basketballReplay(shot('Layup Shot', { text: 'X misses layup (Y assists)' }), SIDES).assisted).toBe(false)
+  })
+
+  it('takes the assister from the second participant of an assisted make', () => {
+    const two = [{ athlete: { id: '3934672' } }, { athlete: { id: '4395725' } }]
+    const made = (extra) =>
+      basketballReplay(shot('Layup Shot', { scoringPlay: true, text: 'Jalen Brunson makes driving layup (Josh Hart assists)', participants: two, ...extra }), SIDES)
+    expect(made()).toMatchObject({ athleteId: '3934672', assistId: '4395725' })
+    // on a miss the second participant is the blocker, not a passer
+    expect(made({ scoringPlay: false, text: 'Tugler blocks Brunson layup' }).assistId).toBeNull()
+    expect(made({ text: 'Jalen Brunson makes driving layup' }).assistId).toBeNull()
+    for (const bad of ['<b>', '12345678901234', 9, null]) {
+      expect(made({ participants: [two[0], { athlete: { id: bad } }] }).assistId).toBeNull()
+    }
+    expect(made({ participants: [two[0]] }).assistId).toBeNull()
   })
 
   it('names the non-shot plays', () => {

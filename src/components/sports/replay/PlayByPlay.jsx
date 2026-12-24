@@ -89,8 +89,15 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
   useLayoutEffect(() => {
     lookRef.current = look
     paint.current = (frame) => {
-      drawReplay(canvasRef.current?.getContext?.('2d'), { ...lookRef.current, frame })
-      if (frame?.players) last.current = { players: frame.players }
+      const canvas = canvasRef.current
+      drawReplay(canvas?.getContext?.('2d'), { ...lookRef.current, frame })
+      if (frame?.players) last.current = { players: frame.players, ball: frame.ball }
+      // what was just drawn, for end-to-end tests to check against the pixels
+      if (canvas) {
+        const { ball, actor } = frame ?? {}
+        canvas.dataset.ball = ball ? [ball.x, ball.y, ball.lift ?? 0].map((v) => v.toFixed(4)).join(',') : ''
+        canvas.dataset.pose = actor?.pose ?? ''
+      }
     }
   }, [look])
 

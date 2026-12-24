@@ -28,6 +28,19 @@ describe('replay surfaces', () => {
     }
   })
 
+  it('gives basketball a ball spot for every pose, with the raised ones overhead', () => {
+    const { sprite, hands, chest, reach } = SPORTS.basketball
+    expect(sprite.poses).toEqual(['ready', 'dribble', 'run', 'shoot', 'dunk', 'rebound', 'pass', 'celebrate'])
+    expect(poseIndex('basketball', 'pass')).toBe(6)
+    for (const meta of [hands, chest]) expect(Object.keys(meta).sort()).toEqual([...sprite.poses].sort())
+    expect(Object.keys(reach).sort()).toEqual(['celebrate', 'dunk', 'rebound', 'shoot'])
+    for (const pose of ['shoot', 'dunk', 'rebound']) expect(hands[pose][1]).toBeLessThan(sprite.frameHeight * 0.2)
+    // the dribble palm is low, so the bounce has room to read
+    expect(hands.dribble[1]).toBeGreaterThan(hands.ready[1])
+    // a chest pass leaves from in front of the body
+    expect(hands.pass[0]).toBeGreaterThan(chest.pass[0] + 10)
+  })
+
   it('maps yard lines between the goal lines and clamps past the end zones', () => {
     const [a, b] = SPORTS.football.goalLines
     expect(yardToX(0)).toBeCloseTo(a)

@@ -472,13 +472,15 @@ export function drawReplay(ctx, { sport, cfg, images, frame, side, teams, colors
   for (const p of order) {
     const kit = colors[p.side] ? p.side : team
     const isActor = p === frame.actor || !frame.players
+    // the frame numbers players itself when it wants more than the scorer (an assist)
+    const own = p.jersey && { text: p.jersey, color: numberInk(kits?.[kit]) }
     drawActor(ctx, {
       cfg,
       sport,
       sprite: images.kits?.[kit] ?? images.sprite,
       actor: p,
       color: colors[kit],
-      number: isActor ? number : null,
+      number: (isActor && number) || own || null,
       w,
       h,
       ...(isActor && head),

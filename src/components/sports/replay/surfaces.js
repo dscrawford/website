@@ -20,12 +20,15 @@ export const SPORTS = Object.freeze({
   },
   basketball: {
     surface: { src: `${BASE}/basketball-court.webp`, width: 800, height: 447 },
-    sprite: { src: `${BASE}/basketball-player.png`, kit: `${BASE}/basketball-player-kit.png`, frameWidth: 56, frameHeight: 96, poses: ['ready', 'dribble', 'shoot', 'dunk', 'celebrate'] },
-    heads: { ready: [32, 38], dribble: [36, 38], shoot: [26, 23], dunk: [32, 24], celebrate: [27, 36] },
+    sprite: { src: `${BASE}/basketball-player.png`, kit: `${BASE}/basketball-player-kit.png`, frameWidth: 44, frameHeight: 96, poses: ['ready', 'dribble', 'run', 'shoot', 'dunk', 'rebound', 'pass', 'celebrate'] },
+    heads: { ready: [25, 41], dribble: [30, 43], run: [28, 38], shoot: [21, 25], dunk: [25, 25], rebound: [22, 21], pass: [15, 37], celebrate: [21, 38] },
     actorHeight: 0.26,
-    chest: { ready: [30, 49], dribble: [34, 49], shoot: [28, 37], dunk: [34, 35], celebrate: [28, 47] },
-    // top of the raised hands (or ball) in each pose's frame, px from the top
-    reach: { dunk: 2, celebrate: 21 },
+    chest: { ready: [22, 55], dribble: [19, 54], run: [24, 52], shoot: [22, 39], dunk: [24, 40], rebound: [23, 38], pass: [15, 55], celebrate: [23, 54] },
+    // where the code draws the ball in each pose, px (the art has none); some
+    // sit past the frame edge, fine since the ball is drawn on the court
+    hands: { ready: [26, 64], dribble: [39, 73], run: [28, 62], shoot: [23, 10], dunk: [36.5, 3], rebound: [23.5, 3], pass: [40, 44], celebrate: [30, 63] },
+    // top of the raised hands in each pose's frame, px from the top
+    reach: { shoot: 14, dunk: 7, rebound: 1, celebrate: 24 },
     // the hoops stand in the top half, so the score banner goes below them
     banner: 'bottom',
     // Floor spot under each rim; the court is seen from above, so a raised

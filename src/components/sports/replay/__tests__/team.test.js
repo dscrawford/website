@@ -151,7 +151,8 @@ describe('basketball teams', () => {
     const start = frameAt('basketball', play, 0.05)
     expect(big(start).map((p) => p.role)).toEqual(['pg'])
     expect(start.actor.size).toBe(SMALL.basketball)
-    expect(start.actor.pose).toBe('ready')
+    // off the ball, setting off for the spot
+    expect(start.actor.pose).toBe('run')
     const inAir = frameAt('basketball', play, 0.26)
     expect(inAir.ball).not.toBeNull()
     expect(inAir.ball.lift).toBeGreaterThan(0.1)
@@ -176,9 +177,9 @@ describe('basketball teams', () => {
     const loose = frameAt('basketball', play, 0.15)
     expect(big(loose)).toEqual([])
     expect(loose.ball).not.toBeNull()
-    const got = frameAt('basketball', play, 0.5)
+    const got = frameAt('basketball', play, 0.6)
     expect(got.actor).toMatchObject({ side: 'away', size: 1 })
-    expect(got.ball).toBeNull()
+    expect(got.carrier).toBe('actor')
   })
 
   it('takes the rebound at the rim nearest the spot', () => {

@@ -235,6 +235,20 @@ describe('transformPlays: replay fields', () => {
     expect(Object.isFrozen(replay.player)).toBe(true)
   })
 
+  it('resolves the assister with the roster, like the scorer', () => {
+    const assisted = (id) =>
+      bbPlay('9', 1, 'Paul George makes 17-foot jumper (Jared Goff assists)', {
+        type: { text: 'Pullup Jump Shot' },
+        shootingPlay: true,
+        scoringPlay: true,
+        participants: [{ athlete: { id: '4251' } }, { athlete: { id } }],
+      })
+    const replay = (id) => transformPlays({ header, boxscore, plays: [assisted(id)] }, 'basketball').groups[0].plays[0].replay
+    expect(replay('78')).toMatchObject({ assisted: true, player: { name: 'Paul George', jersey: '13' }, assister: { name: 'Jared Goff', jersey: null } })
+    expect(replay('78')).not.toHaveProperty('assistId')
+    expect(replay('999').assister).toBeNull()
+  })
+
   it('finds the football scorer in the play text, never on a safety', () => {
     const play = (id, typeId, text, extra = {}) => ({
       id,

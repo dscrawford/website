@@ -24,12 +24,21 @@ function courtSpot(feet, basketSide) {
   return { x: hoop.x - dir * Math.max(0, feet.y - RIM_FT) * FT_PER_X, y: 0.05 + across * 0.9 }
 }
 
-function basketballPlay(r, side) {
+const SHOTS = new Set(['dunk', 'layup', 'jumper', 'three', 'free-throw'])
+
+// How the play before left the ball, for a rebound to pick up: off the rim or
+// swatted away. Substitutions come in between; anything else live does not
+function looseBall(last) {
+  if (!last || !SHOTS.has(last.kind) || last.made !== false) return null
+  return last.blocked ? 'block' : 'rim'
+}
+
+function basketballPlay(r, side, last) {
   // where the action happened: rebounds and fouls are at the other team's rim
   const basket = r.kind === 'foul' || (r.kind === 'rebound' && !r.offensive) ? other(side) : side
   let spot = r.spot && r.kind !== 'free-throw' ? courtSpot(r.spot, basket) : null
   spot ??= courtSpot({ x: 25, y: DEFAULT_SHOT_FT[r.kind] ?? 10 }, basket)
-  return { spot, made: r.made, blocked: r.blocked, assisted: r.assisted === true }
+  return { spot, made: r.made, blocked: r.blocked, assisted: r.assisted === true, assister: r.assister ?? null, offensive: r.offensive === true, ...(r.kind === 'rebound' && { afterMiss: looseBall(last) }) }
 }
 
 // ---- baseball: hit direction → diamond fractions -----------------------------
@@ -69,6 +78,7 @@ export function fromFeed(feed, sport, teams) {
   const groups = []
   const plays = []
   let prevEnd = null
+  let last = null // the last basketball play that was not a substitution
   let score = { home: 0, away: 0 }
   for (const group of Array.isArray(feed?.groups) ? feed.groups : []) {
     const g = groups.push({ title: group.title, subtitle: group.subtitle ?? null }) - 1
@@ -101,7 +111,10 @@ export function fromFeed(feed, sport, teams) {
       if (sport === 'football') {
         fields = footballPlay(r, prevEnd)
         prevEnd = fields.end
-      } else if (sport === 'basketball') fields = basketballPlay(r, side)
+      } else if (sport === 'basketball') {
+        fields = basketballPlay(r, side, last)
+        if (r.kind !== 'substitution') last = r
+      }
       else if (sport === 'baseball') fields = baseballPlay(r)
       plays.push({ ...base, ...fields })
     }
