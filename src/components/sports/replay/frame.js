@@ -289,6 +289,8 @@ const ASPECT = BB.surface.height / BB.surface.width
 const RIM_AT = SCORE_AT - 0.04
 const SHOOT = 0.4 // set at the spot, ball overhead
 const RELEASE = 0.42 // and away
+// a missed shot is on the floor by now, and the rebound picks it up from there
+const MISS_END = RIM_AT + 0.24
 // Feet-off-the-floor height that puts sprite row `y` (px from the top) at the rim
 const atRim = (y) => RIM - (BB.sprite.frameHeight - y) * PX
 const SLAM = atRim(BB.hands.dunk[1]) + 0.02 // ball just over the rim
@@ -482,14 +484,16 @@ function basketballFrame(play, t) {
       holders = [[passer, 0], ['actor', PASS[1], PASS[0]]]
       if (t >= PASS[0] && t < PASS[1]) ball = chestPass(handsSpot(moves[passer](PASS[0])), handsSpot(shooter(PASS[1])), phase(t, PASS[0], PASS[1]))
     }
-    if (!play.made && t > 0.75) pop = popup(play.blocked ? 'BLOCKED!' : 'MISS', hoop, 'muted')
+    if (!play.made && t > RIM_AT) pop = popup(play.blocked ? 'BLOCKED!' : 'MISS', hoop, 'muted')
   } else if (play.kind === 'rebound') {
     const from = { x: clamp01(spot.x - dir * 0.1), y: spot.y }
     // a defensive board goes back up the floor
     const out = { x: spot.x - dir * 0.12, y: lerp(spot.y, 0.5, 0.4) }
+    // after a miss the ball is already loose, so he chases it from the start
+    const set = play.afterMiss ? 0 : 0.16
     moves.actor = (tt) => {
-      if (tt < 0.16) return { ...from, pose: 'ready', flip: facing(from.x) }
-      if (tt < 0.48) return { ...point(from, spot, ease(phase(tt, 0.16, 0.48))), pose: 'run', flip: facing(from.x) }
+      if (tt < set) return { ...from, pose: 'ready', flip: facing(from.x) }
+      if (tt < 0.48) return { ...point(from, spot, ease(phase(tt, set, 0.48))), pose: 'run', flip: facing(from.x) }
       if (tt < REBOUND.land) return { ...spot, lift: Math.sin(Math.PI * phase(tt, 0.48, REBOUND.land)) * JUMP, pose: 'rebound', flip: facing(spot.x) }
       if (play.offensive || tt < 0.75) return { ...spot, pose: 'ready', flip: facing(spot.x) }
       return { ...point(spot, out, ease(phase(tt, 0.75, 1))), pose: 'dribble', flip: dir > 0 }
@@ -711,6 +715,13 @@ export function playDuration(play) {
   if (celebrates(play)) return 3200
   if (play.kind === 'timeout' || play.kind === 'end-period') return 700
   return 1700
+}
+
+// How far into its playDuration a play runs before the next one starts: a
+// miss moves on as the ball lands, rather than leaving it lying there
+export function playEnd(sport, play) {
+  const miss = sport === 'basketball' && play?.kind in SHOT_TITLES && play.made === false
+  return miss ? MISS_END : 1
 }
 
 // Pause on the final frame after a score or pick. Rarer scores get longer, and speed

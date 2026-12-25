@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within, act } from '@testing-library/react'
 import PlayByPlay from '../PlayByPlay.jsx'
+import { SPORTS } from '../surfaces.js'
 
 const GAME = { id: '9', homeTeam: { abbreviation: 'KC', logo: null }, awayTeam: { abbreviation: 'BUF', logo: null } }
 
@@ -288,7 +289,7 @@ describe('PlayByPlay', () => {
       }
     )
     renderPbp({ game: { ...GAME, homeTeam: { abbreviation: 'KC', logo: 'https://a.espncdn.com/kc.png' } } })
-    expect(made).toEqual(expect.arrayContaining(['/sports-replay/football-field.webp', '/sports-replay/football-player.png', 'https://a.espncdn.com/kc.png']))
+    expect(made).toEqual(expect.arrayContaining([SPORTS.football.surface.src, SPORTS.football.sprite.src, 'https://a.espncdn.com/kc.png']))
     fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
     expect(made).toContain('https://a.espncdn.com/cook.png')
   })
@@ -354,6 +355,20 @@ describe('PlayByPlay', () => {
       // the rebounder runs in and leaps for it
       expect(seen).toContain('run')
       expect(seen).toContain('rebound')
+    })
+
+    it('goes on to the rebound as soon as a miss is on the floor, not after a pause', () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true })) // no handoff run-over to time around
+      const shot = bk('1', 'Jayson Tatum misses 26-foot three point jumper', 'three')
+      shot.replay.made = false
+      render(<PlayByPlay feed={{ groups: [{ title: '1st Quarter', plays: [shot, bk('2', 'Derrick White defensive rebound', 'rebound')] }] }} sport="basketball" game={NBA} />)
+      fireEvent.click(screen.getByRole('button', { name: /misses 26-foot/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+      tick(0)
+      tick(1300)
+      expect(current().textContent).toContain('misses')
+      tick(1400) // the full play would run 1700ms
+      expect(current().textContent).toContain('defensive rebound')
     })
 
     it('sends a click on a substitution to the next play it leads into', () => {

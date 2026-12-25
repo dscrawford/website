@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { SPORTS, sportConfig, poseIndex, yardToX, attackDir, hoopFor, scoringEnd } from '../surfaces.js'
 
 describe('replay surfaces', () => {
@@ -84,5 +85,25 @@ describe('replay surfaces', () => {
     expect(hoop.mount.x).toBeLessThanOrEqual(hoop.width)
     expect(hoop.mount.y).toBeLessThan(hoop.height)
     expect(hoop.rimLift).toBeGreaterThan(SPORTS.basketball.actorHeight)
+  })
+})
+
+// Every URL the replay loads art from, per sport
+const artUrls = (cfg) => [cfg.surface.src, cfg.sprite.src, cfg.sprite.kit, cfg.hoop?.src].filter(Boolean)
+
+describe('replay art', () => {
+  it('is bundled, so a redrawn strip gets a new URL past the year-long cache', () => {
+    for (const cfg of Object.values(SPORTS)) {
+      for (const src of artUrls(cfg)) expect(src).not.toMatch(/^\/sports-replay\//)
+    }
+  })
+
+  it('has one frame per pose in each strip and its uniform mask', () => {
+    for (const { sprite } of Object.values(SPORTS)) {
+      for (const src of [sprite.src, sprite.kit]) {
+        const png = readFileSync(new URL(`../art/${src.split('/').pop()}`, import.meta.url))
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([sprite.frameWidth * sprite.poses.length, sprite.frameHeight])
+      }
+    }
   })
 })
