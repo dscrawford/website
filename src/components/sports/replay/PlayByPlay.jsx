@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { sportConfig } from './surfaces.js'
 import { fromFeed, reel } from './fromFeed.js'
-import { frameAt, handoffFrame, handoffDuration, playDuration, scoreHold, SCORE_AT } from './frame.js'
+import { frameAt, handoffFrame, handoffDuration, playDuration, playEnd, scoreHold, SCORE_AT } from './frame.js'
 import { drawReplay } from './drawReplay.js'
 import { teamKits, kitSprite } from './kit.js'
 import { replayReducer, initialReplay, SPEEDS } from './replayState.js'
@@ -114,6 +114,7 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
     const from = last.current
     const lead = reduced ? 0 : handoffDuration(sport, from, play) / state.speed
     const duration = playDuration(play) / state.speed
+    const end = lead + duration * playEnd(sport, play)
     const hold = scoreHold(sport, play, state.speed)
     let landed = false
     let raf = 0
@@ -133,7 +134,7 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
         dispatch({ type: 'land' })
       }
       // after a score, hold the final frame so it can be read
-      if (elapsed >= lead + duration + hold) dispatch({ type: 'advance' })
+      if (elapsed >= end + hold) dispatch({ type: 'advance' })
       else raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { frameAt, handoffFrame, handoffDuration, playDuration, handsSpot, DRIBBLE_MS, PASS, REBOUND } from '../frame.js'
+import { frameAt, handoffFrame, handoffDuration, playDuration, playEnd, handsSpot, DRIBBLE_MS, PASS, REBOUND } from '../frame.js'
 import { SPORTS, hoopFor } from '../surfaces.js'
 
 // The basketball is simulated: every frame has one, carried from the
@@ -368,5 +368,35 @@ describe('basketball: between plays', () => {
     const from = ended(ft)
     expect(handoffDuration('basketball', { players: from.players }, ft)).toBe(0)
     expect(handoffDuration('basketball', from, ft)).toBeGreaterThan(0)
+  })
+})
+
+describe('basketball: a miss runs straight into the rebound', () => {
+  const misses = KINDS.filter((p) => p.kind !== 'rebound' && p.made === false)
+
+  it('ends a missed shot once the ball is on the floor, with the call still up', () => {
+    for (const play of misses) {
+      const end = playEnd('basketball', play)
+      expect(end, play.kind).toBeLessThan(0.85)
+      const at = frameAt('basketball', play, end)
+      expect(at.ball).toEqual(frameAt('basketball', play, 1).ball)
+      expect(at.ball.lift).toBeCloseTo(0, 6)
+      expect(at.popup?.text).toMatch(/MISS|BLOCKED/)
+    }
+  })
+
+  it('plays everything else to the end', () => {
+    for (const play of KINDS.filter((p) => !misses.includes(p))) expect(playEnd('basketball', play), play.kind).toBe(1)
+    expect(playEnd('basketball', null)).toBe(1)
+  })
+
+  it('has the rebounder already chasing a loose ball as the play starts', () => {
+    const board = { ...KINDS[9], afterMiss: 'rim' }
+    const start = frameAt('basketball', board, 0).actor
+    const soon = frameAt('basketball', board, 0.08).actor
+    expect(soon.pose).toBe('run')
+    expect(Math.hypot(soon.x - start.x, soon.y - start.y)).toBeGreaterThan(0.002)
+    // with no miss before it, he waits for the clank as before
+    expect(frameAt('basketball', KINDS[9], 0.08).actor.pose).toBe('ready')
   })
 })
