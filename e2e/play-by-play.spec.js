@@ -95,7 +95,7 @@ test.describe('Play-by-play replay', () => {
     await expect(list.getByRole('button')).toHaveCount(4)
   })
 
-  test('holds on a basket long enough to read the score at 4x', async ({ page }) => {
+  test('pauses on a basket at 4x just long enough to read the score', async ({ page }) => {
     await page.clock.install()
     await page.goto('/sports/501?tab=plays')
     await page.clock.pauseAt(new Date('2030-01-01T00:00:00Z'))
@@ -108,13 +108,14 @@ test.describe('Play-by-play replay', () => {
     await replay.getByRole('button', { name: 'Play replay' }).click()
     await expect(score).toHaveText('BOS 0 – DET 0')
 
-    // the layup is 0.8s at 4x; the score stays up for at least 0.7s more
-    await page.clock.runFor(1300)
+    // at 4x the ball drops 0.48s into the layup, after a run-over of at most 0.23s
+    await page.clock.runFor(800)
     await expect(slider).toHaveValue('1')
     await expect(score).toHaveText('BOS 0 – DET 2')
     await expect(score).toHaveClass(/pbp-hud-score--scored/)
 
-    await page.clock.runFor(400)
+    // then the half-second pause, which speed does not shorten
+    await page.clock.runFor(500)
     await expect(slider).toHaveValue('2')
   })
 

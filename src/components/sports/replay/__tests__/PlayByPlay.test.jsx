@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within, act } from '@testing-library/react'
 import PlayByPlay from '../PlayByPlay.jsx'
 import { SPORTS } from '../surfaces.js'
+import { PAUSE_KEY } from '../pauseSetting.js'
 
 const GAME = { id: '9', homeTeam: { abbreviation: 'KC', logo: null }, awayTeam: { abbreviation: 'BUF', logo: null } }
 
@@ -369,6 +370,66 @@ describe('PlayByPlay', () => {
       expect(current().textContent).toContain('misses')
       tick(1400) // the full play would run 1700ms
       expect(current().textContent).toContain('defensive rebound')
+    })
+
+    describe('pausing after scores and fouls', () => {
+      const made = bk('1', 'Jayson Tatum makes 26-foot three point jumper', 'three', { scoring: true, awayScore: 3 })
+      made.replay.made = true
+      const foul = bk('1', 'Jalen Duren shooting foul', 'foul')
+      const renderPair = (first) =>
+        render(<PlayByPlay feed={{ groups: [{ title: '1st Quarter', plays: [first, bk('2', 'Derrick White defensive rebound', 'rebound')] }] }} sport="basketball" game={NBA} />)
+      const play = (name) => {
+        fireEvent.click(screen.getByRole('button', { name }))
+        fireEvent.click(screen.getByRole('button', { name: 'Play replay' }))
+        tick(0)
+      }
+      const pauseSlider = () => screen.getByRole('slider', { name: 'Pause after scores and fouls' })
+
+      beforeEach(() => {
+        localStorage.clear()
+        vi.stubGlobal('matchMedia', () => ({ matches: true })) // no handoff run-over to time around
+      })
+      afterEach(() => localStorage.clear())
+
+      it('moves on half a second after a basket drops', () => {
+        renderPair(made)
+        play(/makes 26-foot/)
+        tick(3200 * 0.6 + 480)
+        expect(current().textContent).toContain('makes 26-foot')
+        tick(3200 * 0.6 + 520)
+        expect(current().textContent).toContain('defensive rebound')
+      })
+
+      it('moves on half a second after the whistle on a foul', () => {
+        renderPair(foul)
+        play(/shooting foul/)
+        tick(1000)
+        expect(current().textContent).toContain('shooting foul')
+        tick(1150) // the full play would run 1700ms
+        expect(current().textContent).toContain('defensive rebound')
+      })
+
+      it('lets the pause be set under advanced settings, and remembers it', () => {
+        renderPair(made)
+        fireEvent.click(screen.getByText('Advanced settings'))
+        expect(pauseSlider().value).toBe('500')
+        fireEvent.change(pauseSlider(), { target: { value: '1500' } })
+        expect(pauseSlider().getAttribute('aria-valuetext')).toBe('1.5 seconds')
+        expect(localStorage.getItem(PAUSE_KEY)).toBe('1500')
+        play(/makes 26-foot/)
+        tick(3200 * 0.6 + 1400)
+        expect(current().textContent).toContain('makes 26-foot')
+        tick(3200 * 0.6 + 1550)
+        expect(current().textContent).toContain('defensive rebound')
+        cleanup()
+        renderPair(made)
+        expect(pauseSlider().value).toBe('1500')
+      })
+
+      it('only offers the setting for basketball', () => {
+        renderPbp()
+        expect(screen.queryByText('Advanced settings')).toBeNull()
+      })
     })
 
     it('sends a click on a substitution to the next play it leads into', () => {

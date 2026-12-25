@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { sportConfig } from './surfaces.js'
 import { fromFeed, reel } from './fromFeed.js'
-import { frameAt, handoffFrame, handoffDuration, playDuration, playEnd, scoreHold, SCORE_AT } from './frame.js'
+import { frameAt, handoffFrame, handoffDuration, playDuration, playStop, SCORE_AT } from './frame.js'
+import { usePause, PAUSE_RANGE } from './pauseSetting.js'
 import { drawReplay } from './drawReplay.js'
 import { teamKits, kitSprite } from './kit.js'
 import { replayReducer, initialReplay, SPEEDS } from './replayState.js'
@@ -53,7 +54,7 @@ function useSame(value) {
   return useMemo(() => JSON.parse(key), [key])
 }
 
-function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors }) {
+function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors, pause }) {
   const cfg = sportConfig(sport)
   const canvasRef = useRef(null)
   const play = useSame(plays[state.index])
@@ -66,6 +67,10 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
   const awayLogo = useImage(logos.away)
   const headshot = useImage(play?.player?.headshot)
   const sameColors = useSame(feedColors)
+  const pauseRef = useRef(pause)
+  useLayoutEffect(() => {
+    pauseRef.current = pause
+  }, [pause])
   const kits = useMemo(() => teamKits(teams.home, teams.away, sameColors ?? undefined), [teams.home, teams.away, sameColors])
   const colors = useMemo(() => ({ home: kits.home.primary, away: kits.away.primary }), [kits])
   // each side's strip is repainted once, not every frame
@@ -114,8 +119,6 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
     const from = last.current
     const lead = reduced ? 0 : handoffDuration(sport, from, play) / state.speed
     const duration = playDuration(play) / state.speed
-    const end = lead + duration * playEnd(sport, play)
-    const hold = scoreHold(sport, play, state.speed)
     let landed = false
     let raf = 0
     let start = null
@@ -133,8 +136,9 @@ function ReplayCanvas({ sport, plays, state, dispatch, teams, logos, feedColors 
         landed = true
         dispatch({ type: 'land' })
       }
-      // after a score, hold the final frame so it can be read
-      if (elapsed >= end + hold) dispatch({ type: 'advance' })
+      // after a score, hold so it can be read; read each frame so a slider change applies mid-play
+      const { end, hold } = playStop(sport, play, state.speed, pauseRef.current)
+      if (elapsed >= lead + duration * end + hold) dispatch({ type: 'advance' })
       else raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
@@ -227,6 +231,7 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
   }, [feed, sport, teams])
   const [state, dispatch] = useReducer(replayReducer, plays.length, initialReplay)
   const [filter, setFilter] = useState('all')
+  const [pause, setPause] = usePause()
   const logos = { home: game?.homeTeam?.logo, away: game?.awayTeam?.logo }
 
   useEffect(() => {
@@ -247,7 +252,7 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
   return (
     <section className="pbp" aria-label="Play-by-play replay">
       <div className="pbp-stage">
-        <ReplayCanvas sport={sport} plays={plays} state={state} dispatch={dispatch} teams={teams} logos={logos} feedColors={feed?.colors} />
+        <ReplayCanvas sport={sport} plays={plays} state={state} dispatch={dispatch} teams={teams} logos={logos} feedColors={feed?.colors} pause={pause} />
       </div>
 
       <div className="pbp-hud">
@@ -285,6 +290,26 @@ export default function PlayByPlay({ feed, sport, game, loading = false }) {
           ))}
         </div>
       </div>
+
+      {sport === 'basketball' && (
+        <details className="pbp-advanced">
+          <summary>Advanced settings</summary>
+          <label className="pbp-setting">
+            <span>Pause after scores and fouls</span>
+            <input
+              type="range"
+              min={PAUSE_RANGE.min}
+              max={PAUSE_RANGE.max}
+              step={PAUSE_RANGE.step}
+              value={pause}
+              onChange={(e) => setPause(Number(e.target.value))}
+              aria-label="Pause after scores and fouls"
+              aria-valuetext={`${pause / 1000} seconds`}
+            />
+            <output>{(pause / 1000).toFixed(1)}s</output>
+          </label>
+        </details>
+      )}
 
       <div className="pbp-filters" role="group" aria-label="Show">
         {FILTERS.map((f) => (

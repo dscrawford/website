@@ -291,6 +291,9 @@ const SHOOT = 0.4 // set at the spot, ball overhead
 const RELEASE = 0.42 // and away
 // a missed shot is on the floor by now, and the rebound picks it up from there
 const MISS_END = RIM_AT + 0.24
+// The FOUL call goes up, and the clock stops just after it
+const FOUL_CALL = 0.3
+const FOUL_AT = FOUL_CALL + 0.05
 // Feet-off-the-floor height that puts sprite row `y` (px from the top) at the rim
 const atRim = (y) => RIM - (BB.sprite.frameHeight - y) * PX
 const SLAM = atRim(BB.hands.dunk[1]) + 0.02 // ball just over the rim
@@ -531,7 +534,7 @@ function basketballFrame(play, t) {
     const fouled = nearest(cast.filter((c) => c.side !== play.side), spot)
     moves[fouled.role] = stand(fouled.home, 'ready', fouled.flip)
     hold = fouled.role
-    if (t > 0.3) pop = popup('FOUL', spot, 'flag')
+    if (t > FOUL_CALL) pop = popup('FOUL', spot, 'flag')
   }
 
   const carrier = ball ? null : (hold ?? holderAt(holders, t))
@@ -729,11 +732,29 @@ export function playEnd(sport, play) {
 const SCORE_HOLDS = {
   football: { base: 2500, min: 1800 },
   baseball: { base: 2000, min: 1400 },
-  basketball: { base: 1000, min: 700 },
 }
 
 export function scoreHold(sport, play, speed) {
   const hold = SCORE_HOLDS[sport]
   if (!celebrates(play) || !hold) return 0
   return Math.max(hold.min, hold.base / speed)
+}
+
+// Basketball scores every few possessions, so buckets and whistles only pause
+// the replay briefly; the visitor can set how long (ms, not scaled by speed)
+export const DEFAULT_PAUSE = 500
+
+// Where in a basketball play the clock stops: the ball through the net, or the whistle
+function clockStopsAt(sport, play) {
+  if (sport !== 'basketball' || !play) return null
+  if (play.scoring) return SCORE_AT
+  if (play.kind === 'foul') return FOUL_AT
+  return null
+}
+
+// How far into its playDuration a play runs, then how long (ms) it sits before the next
+export function playStop(sport, play, speed, pause = DEFAULT_PAUSE) {
+  const at = clockStopsAt(sport, play)
+  if (at !== null) return { end: at, hold: pause }
+  return { end: playEnd(sport, play), hold: scoreHold(sport, play, speed) }
 }

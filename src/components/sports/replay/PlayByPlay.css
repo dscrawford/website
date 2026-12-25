@@ -228,3 +228,36 @@
   display: block;
   margin: 0 auto;
 }
+
+.pbp-advanced {
+  font-size: 12px;
+  color: #8888aa;
+}
+
+.pbp-advanced summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.pbp-advanced summary:hover {
+  color: #c0c0d0;
+}
+
+.pbp-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: #c0c0d0;
+}
+
+.pbp-setting input {
+  flex: 0 1 180px;
+  accent-color: #ffd400;
+}
+
+.pbp-setting output {
+  min-width: 3ch;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 700;
+}
