@@ -1,23 +1,15 @@
 // Art from scripts/pack-replay-sprites.py, uniform masks from pack-kit-masks.py;
-// coordinates are measured off it as fractions of the surface image. Imported so
-// the build names each file by its hash: nginx caches images for a year.
-import baseballFieldWebp from './art/baseball-field.webp'
-import baseballPlayerKitPng from './art/baseball-player-kit.png'
-import baseballPlayerPng from './art/baseball-player.png'
-import basketballCourtWebp from './art/basketball-court.webp'
-import basketballPlayerKitPng from './art/basketball-player-kit.png'
-import basketballPlayerPng from './art/basketball-player.png'
-import footballFieldWebp from './art/football-field.webp'
-import footballPlayerKitPng from './art/football-player-kit.png'
-import footballPlayerPng from './art/football-player.png'
-import hoopStanchionPng from './art/hoop-stanchion.png'
+// coordinates are measured off it as fractions of the surface image. The build
+// hashes each file's name, because nginx caches images for a year; new URL
+// rather than import keeps this file loadable by the Playwright specs in node.
+const art = (file) => new URL(`./art/${file}`, import.meta.url).href
 
 // Pose order matches each strip left to right
 // `heads`: centre of the head in each pose, sprite px from the frame's top-left
 export const SPORTS = Object.freeze({
   football: {
-    surface: { src: footballFieldWebp, width: 960, height: 407 },
-    sprite: { src: footballPlayerPng, kit: footballPlayerKitPng, frameWidth: 73, frameHeight: 96, poses: ['ready', 'run', 'kick', 'throw', 'celebrate'] },
+    surface: { src: art('football-field.webp'), width: 960, height: 407 },
+    sprite: { src: art('football-player.png'), kit: art('football-player-kit.png'), frameWidth: 73, frameHeight: 96, poses: ['ready', 'run', 'kick', 'throw', 'celebrate'] },
     heads: { ready: [43, 24], run: [50, 22], kick: [27, 20], throw: [28, 21], celebrate: [33, 19] },
     actorHeight: 0.24,
     // middle of the chest in each pose's frame, px; the scorer's number goes here
@@ -29,8 +21,8 @@ export const SPORTS = Object.freeze({
     endZones: { left: [0.024, 0.108], right: [0.892, 0.976], top: 0.037, bottom: 0.963 },
   },
   basketball: {
-    surface: { src: basketballCourtWebp, width: 800, height: 447 },
-    sprite: { src: basketballPlayerPng, kit: basketballPlayerKitPng, frameWidth: 44, frameHeight: 96, poses: ['ready', 'dribble', 'run', 'shoot', 'dunk', 'rebound', 'pass', 'celebrate'] },
+    surface: { src: art('basketball-court.webp'), width: 800, height: 447 },
+    sprite: { src: art('basketball-player.png'), kit: art('basketball-player-kit.png'), frameWidth: 44, frameHeight: 96, poses: ['ready', 'dribble', 'run', 'shoot', 'dunk', 'rebound', 'pass', 'celebrate'] },
     heads: { ready: [25, 41], dribble: [30, 43], run: [28, 38], shoot: [21, 25], dunk: [25, 25], rebound: [22, 21], pass: [15, 37], celebrate: [21, 38] },
     actorHeight: 0.26,
     chest: { ready: [22, 55], dribble: [19, 54], run: [24, 52], shoot: [22, 39], dunk: [24, 40], rebound: [23, 38], pass: [15, 55], celebrate: [23, 54] },
@@ -46,7 +38,7 @@ export const SPORTS = Object.freeze({
     hoops: { left: { x: 0.062, y: 0.5 }, right: { x: 0.938, y: 0.5 } },
     hoop: {
       // base, pole and backboard, drawn board-on-the-right (the left hoop)
-      src: hoopStanchionPng,
+      src: art('hoop-stanchion.png'),
       width: 119,
       height: 160,
       // where the rim bolts to the board face, in sprite pixels
@@ -63,8 +55,8 @@ export const SPORTS = Object.freeze({
     },
   },
   baseball: {
-    surface: { src: baseballFieldWebp, width: 640, height: 478 },
-    sprite: { src: baseballPlayerPng, kit: baseballPlayerKitPng, frameWidth: 75, frameHeight: 96, poses: ['stance', 'swing', 'run', 'pitch', 'celebrate'] },
+    surface: { src: art('baseball-field.webp'), width: 640, height: 478 },
+    sprite: { src: art('baseball-player.png'), kit: art('baseball-player-kit.png'), frameWidth: 75, frameHeight: 96, poses: ['stance', 'swing', 'run', 'pitch', 'celebrate'] },
     heads: { stance: [37, 23], swing: [20, 23], run: [48, 27], pitch: [49, 26], celebrate: [36, 22] },
     actorHeight: 0.17,
     chest: { stance: [36, 39], swing: [18, 38], run: [41, 41], pitch: [44, 41], celebrate: [36, 35] },
