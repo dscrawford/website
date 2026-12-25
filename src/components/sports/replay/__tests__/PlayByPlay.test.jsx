@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within, act } from '@testing-library/react'
 import PlayByPlay from '../PlayByPlay.jsx'
+import { SPORTS } from '../surfaces.js'
 
 const GAME = { id: '9', homeTeam: { abbreviation: 'KC', logo: null }, awayTeam: { abbreviation: 'BUF', logo: null } }
 
@@ -288,7 +289,7 @@ describe('PlayByPlay', () => {
       }
     )
     renderPbp({ game: { ...GAME, homeTeam: { abbreviation: 'KC', logo: 'https://a.espncdn.com/kc.png' } } })
-    expect(made).toEqual(expect.arrayContaining(['/sports-replay/football-field.webp', '/sports-replay/football-player.png', 'https://a.espncdn.com/kc.png']))
+    expect(made).toEqual(expect.arrayContaining([SPORTS.football.surface.src, SPORTS.football.sprite.src, 'https://a.espncdn.com/kc.png']))
     fireEvent.click(screen.getByRole('button', { name: /TOUCHDOWN/ }))
     expect(made).toContain('https://a.espncdn.com/cook.png')
   })

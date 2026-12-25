@@ -2,7 +2,7 @@
 
 Writes <sport>-player-kit.png next to each strip: red marks uniform cloth,
 green marks its trim (collar, cuffs, stripes). Run after pack-replay-sprites.py:
-    python3 scripts/pack-kit-masks.py public/sports-replay
+    python3 scripts/pack-kit-masks.py src/components/sports/replay/art
 """
 import sys
 from pathlib import Path
