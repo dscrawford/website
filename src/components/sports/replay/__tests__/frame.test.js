@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { frameAt, playDuration, scoreHold, handoffFrame, handoffDuration, SCORE_AT } from '../frame.js'
+import { frameAt, playDuration, playEnd, playStop, scoreHold, handoffFrame, handoffDuration, SCORE_AT, DEFAULT_PAUSE } from '../frame.js'
 import { yardToX, hoopFor, SPORTS } from '../surfaces.js'
 
 const fb = (over) => ({ id: '1', period: 1, clock: '10:00', side: 'home', text: '', scoring: null, lane: 0.5, ...over })
@@ -382,16 +382,51 @@ describe('scoreHold', () => {
   it('holds longer for low-scoring sports', () => {
     expect(scoreHold('football', scoring, 1)).toBe(2500)
     expect(scoreHold('baseball', scoring, 1)).toBe(2000)
-    expect(scoreHold('basketball', scoring, 1)).toBe(1000)
+  })
+
+  it('leaves basketball to its pause', () => {
+    expect(scoreHold('basketball', scoring, 1)).toBe(0)
   })
 
   it('shortens with speed but stays readable at 4x', () => {
-    for (const sport of ['football', 'baseball', 'basketball']) {
+    for (const sport of ['football', 'baseball']) {
       expect(scoreHold(sport, scoring, 2)).toBeLessThan(scoreHold(sport, scoring, 1))
     }
     expect(scoreHold('football', scoring, 4)).toBe(1800)
     expect(scoreHold('baseball', scoring, 4)).toBe(1400)
-    expect(scoreHold('basketball', scoring, 4)).toBe(700)
+  })
+})
+
+describe('playStop', () => {
+  const bb = (over) => ({ id: '1', side: 'home', kind: 'jumper', spot: { x: 0.8, y: 0.5 }, scoring: null, ...over })
+  const made = bb({ made: true, scoring: { points: 2 } })
+  const foul = bb({ kind: 'foul' })
+
+  it('moves on from a basketball score the set pause after it lands, at any speed', () => {
+    expect(playStop('basketball', made, 1, 500)).toEqual({ end: SCORE_AT, hold: 500 })
+    expect(playStop('basketball', made, 4, 500)).toEqual({ end: SCORE_AT, hold: 500 })
+    const ft = bb({ kind: 'free-throw', made: true, scoring: { points: 1 } })
+    expect(playStop('basketball', ft, 1, 0)).toEqual({ end: SCORE_AT, hold: 0 })
+  })
+
+  it('moves on from a foul the set pause after the whistle', () => {
+    const { end, hold } = playStop('basketball', foul, 1, 1200)
+    expect(hold).toBe(1200)
+    expect(end).toBeLessThan(0.5)
+    expect(frameAt('basketball', foul, end).popup.text).toBe('FOUL')
+  })
+
+  it('pauses half a second by default', () => {
+    expect(DEFAULT_PAUSE).toBe(500)
+    expect(playStop('basketball', made, 1).hold).toBe(500)
+  })
+
+  it('runs live play and other sports as before', () => {
+    const miss = bb({ kind: 'three', made: false })
+    expect(playStop('basketball', miss, 1, 500)).toEqual({ end: playEnd('basketball', miss), hold: 0 })
+    expect(playStop('basketball', bb({ kind: 'rebound' }), 1, 500)).toEqual({ end: 1, hold: 0 })
+    expect(playStop('football', { kind: 'touchdown', scoring: { points: 6 } }, 1, 500)).toEqual({ end: 1, hold: 2500 })
+    expect(playStop('basketball', null, 1, 500)).toEqual({ end: 1, hold: 0 })
   })
 })
 
