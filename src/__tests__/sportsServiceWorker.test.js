@@ -87,6 +87,7 @@ describe('sports service worker', () => {
 
   it.each([
     ['scores API', get('/api/scores')],
+    ['build version', get('/version.json')],
     ['non-GET', { ...get('/sports'), method: 'POST' }],
     ['cross-origin', { url: 'https://a.espncdn.com/logo.png', method: 'GET', mode: 'no-cors' }],
   ])('leaves %s requests to the network untouched', (_, request) => {

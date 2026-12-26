@@ -126,6 +126,10 @@
 
           nativeBuildInputs = [ pkgs.nodejs_22 ];
 
+          # Baked into the bundle and dist/version.json so installed apps can
+          # tell when a newer deploy is live
+          env.BUILD_ID = self.rev or self.dirtyRev or "dev";
+
           preBuild = ''
             # Inject pre-built WASM package so vite-plugin-wasm can find it
             rm -rf src/tetris-solver-pkg
