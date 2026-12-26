@@ -42,6 +42,10 @@ export default function useSportsApp(pathname, { registerWorker = import.meta.en
   }, [sports, registerWorker])
 }
 
+export function isStandalone() {
+  return window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
+}
+
 function subscribeOnline(onChange) {
   window.addEventListener('online', onChange)
   window.addEventListener('offline', onChange)

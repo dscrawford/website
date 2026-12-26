@@ -1,0 +1,23 @@
+.update-banner {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 8px 16px;
+  border: 1px solid rgba(120, 160, 255, 0.5);
+  border-radius: 999px;
+  background: rgba(20, 20, 40, 0.95);
+  color: #a8c0ff;
+  font: inherit;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+.update-banner:hover,
+.update-banner:focus-visible {
+  border-color: #a8c0ff;
+  outline: none;
+}

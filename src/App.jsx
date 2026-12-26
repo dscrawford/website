@@ -13,6 +13,7 @@ import StandingsPage from './components/sports/StandingsPage.jsx'
 import { hasPolls } from './components/sports/leagues.js'
 import SportsErrorBoundary from './components/sports/SportsErrorBoundary.jsx'
 import OfflineBanner from './components/sports/OfflineBanner.jsx'
+import AppUpdater from './components/sports/AppUpdater.jsx'
 import useSportsApp, { isSportsPath } from './hooks/useSportsApp.js'
 import './App.css'
 
@@ -187,6 +188,7 @@ function App() {
     <>
       {page}
       <OfflineBanner />
+      <AppUpdater />
     </>
   )
 }
