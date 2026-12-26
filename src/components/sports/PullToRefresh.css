@@ -1,0 +1,38 @@
+.pull-refresh {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) - 44px);
+  left: 50%;
+  z-index: 1001;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: rgba(20, 20, 40, 0.95);
+  color: #8888aa;
+  font-size: 1.1rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.pull-refresh--armed {
+  border-color: rgba(120, 160, 255, 0.8);
+  color: #a8c0ff;
+}
+
+.pull-refresh__icon {
+  display: block;
+  line-height: 1;
+  transition: transform 0.15s ease-out;
+}
+
+.pull-refresh--busy .pull-refresh__icon {
+  animation: pull-refresh-spin 0.8s linear infinite;
+}
+
+@keyframes pull-refresh-spin {
+  to {
+    transform: rotate(540deg);
+  }
+}

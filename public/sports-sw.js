@@ -1,5 +1,6 @@
 // Service worker for the installable /sports app: caches the app shell so it
-// opens offline. Scores (/api/) always go to the network and are never cached.
+// opens offline. Scores (/api/) and /version.json always go to the network and
+// are never cached.
 const CACHE = 'sports-shell-v1'
 const SHELL_URL = '/sports'
 const PRECACHE = [
@@ -69,6 +70,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
+  // The app's update check must see the live deploy, never a cached answer
+  if (url.pathname === '/version.json') return
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstShell(request))
